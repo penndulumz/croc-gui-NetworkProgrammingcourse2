@@ -9,6 +9,7 @@ import type {
 import { maxTextTransferBytes } from "./types";
 import { protocolEngine } from "./engine";
 import { hashSHA256Blob, SHA256Hasher } from "./sha256";
+import { saveBlobToAndroidDownloads } from "../../lib/android-native-bridge";
 
 declare global {
   interface Navigator {
@@ -527,6 +528,7 @@ export class DownloadDestination implements ReceiveDestination {
     if (signal?.aborted)
       throw new DOMException("Transfer cancelled", "AbortError");
     this.lastDownloadAt = performance.now();
+    if (await saveBlobToAndroidDownloads(name, blob)) return;
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
