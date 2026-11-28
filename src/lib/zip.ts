@@ -1,4 +1,5 @@
 import { sanitizeRelativePath } from "../protocol/enhanced/manifest";
+import { hasAndroidFileSaver, saveBlobToAndroidDownloads } from "./android-native-bridge";
 
 export interface ZipEntry {
   path: string;
@@ -298,8 +299,14 @@ export function downloadZipArchive(filename: string, entries: ZipEntry[]): void 
   const copy = new Uint8Array(archiveBytes.byteLength);
   copy.set(archiveBytes);
   const blob = new Blob([copy.buffer], { type: "application/zip" });
-  const url = URL.createObjectURL(blob);
   const safeFilename = filename.toLowerCase().endsWith(".zip") ? filename : `${filename}.zip`;
+  if (hasAndroidFileSaver()) {
+    void saveBlobToAndroidDownloads(safeFilename, blob).catch((error: unknown) => {
+      window.alert(`Không thể lưu tệp: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    return;
+  }
+  const url = URL.createObjectURL(blob);
 
   const link = document.createElement("a");
   link.href = url;

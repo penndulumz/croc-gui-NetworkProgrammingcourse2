@@ -1,3 +1,5 @@
+import type { AndroidNativeBridge } from "../../lib/android-native-bridge";
+
 const PUBLIC_CROC_HOSTS = new Set([
   "1.getcroc.com",
   "2.getcroc.com",
@@ -6,12 +8,6 @@ const PUBLIC_CROC_HOSTS = new Set([
 ]);
 const MIN_CROC_PORT = 9009;
 const MAX_CROC_PORT = 9017;
-
-interface NativeTcpBridge {
-  connect(connectionId: string, host: string, port: number): void;
-  send(connectionId: string, base64Data: string): void;
-  close(connectionId: string): void;
-}
 
 interface NativeTcpEvent {
   connectionId: string;
@@ -22,7 +18,7 @@ interface NativeTcpEvent {
 
 declare global {
   interface Window {
-    CrocDirectTcp?: NativeTcpBridge;
+    CrocDirectTcp?: AndroidNativeBridge;
     __crocDirectTcpEvent?: (eventJson: string) => void;
   }
 }
