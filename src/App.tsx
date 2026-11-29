@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, ChevronDown, ChevronUp } from "lucide-react";
 import { AppShell } from "./components/AppShell";
+import { HomeHero } from "./components/HomeHero";
 import { SendView } from "./components/SendView";
 import { ReceiveView } from "./components/ReceiveView";
 import { RelaysView } from "./components/RelaysView";
@@ -194,8 +195,19 @@ export const App: React.FC = () => {
       deviceAlias={deviceAlias}
       topBarAction={<PWAInstallButton compact />}
     >
+      {activeNav === "send" && (
+        <HomeHero
+          locale={locale}
+          workspaceId="cc-workspace"
+          onGoReceive={() => setActiveNav("receive")}
+        />
+      )}
+
       {showInspectorSplit ? (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
+        <div
+          id="cc-workspace"
+          className="grid scroll-mt-24 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start"
+        >
           <div>
             {activeNav === "send" ? (
               <SendView
@@ -229,7 +241,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Desktop sticky inspector; Mobile collapsible drawer */}
-          <div className="xl:sticky xl:top-20">
+          <div className="xl:sticky xl:top-24">
             <div className="xl:hidden">
               <button
                 type="button"
