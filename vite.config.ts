@@ -37,8 +37,8 @@ export default defineConfig({
         short_name: "CrocFlow",
         description:
           "Truyền file & thư mục mã hóa đầu-cuối đa nền tảng (Android, Desktop, PWA), tương thích croc CLI và getcroc.com.",
-        theme_color: "#059669",
-        background_color: "#0B1120",
+        theme_color: "#faf5e9",
+        background_color: "#faf5e9",
         display: "standalone",
         start_url: "/",
         scope: "/",

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { BitFigure } from "./BitMascot";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -696,8 +697,12 @@ export function HistoryGroupView({
         </div>
 
         {filteredHistory.length === 0 ? (
-          <div className="px-5 py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
-            {t.history.noHistoryYet}
+          <div className="flex flex-col items-center gap-3 px-5 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+            <BitFigure
+              svgClassName="w-36"
+              caption={locale === "vi" ? "Bit ngồi đây chờ bạn." : "Bit is waiting for you."}
+            />
+            <p className="max-w-[44ch]">{t.history.noHistoryYet}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
