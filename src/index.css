@@ -1,25 +1,545 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * "Cartoon Clubhouse" skin.
+ * Dark mode is intentionally disabled in this theme: the `dark:` variant points
+ * at a class that is never set, so every `dark:*` utility stays inert even if the
+ * stored theme preference is "dark".
+ */
+@custom-variant dark (&:where(.cc-dark-disabled, .cc-dark-disabled *));
+
+/* ------------------------------------------------------------------ */
+/* 1. Design tokens — remap Tailwind's palette onto the clubhouse one */
+/* ------------------------------------------------------------------ */
+@theme {
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-white: #fffdf6;
+  --color-black: #29352d;
+
+  /* Neutral "ink on paper" scale (replaces zinc / slate / gray) */
+  --color-zinc-50: #f3efdf;
+  --color-zinc-100: #e8eddc;
+  --color-zinc-200: #d9dcc8;
+  --color-zinc-300: #b9bfa8;
+  --color-zinc-400: #5f685c;
+  --color-zinc-500: #5f685c;
+  --color-zinc-600: #465447;
+  --color-zinc-700: #465447;
+  --color-zinc-800: #2f3b33;
+  --color-zinc-900: #29352d;
+  --color-zinc-950: #1f2822;
+
+  --color-slate-50: #f3efdf;
+  --color-slate-100: #e8eddc;
+  --color-slate-200: #d9dcc8;
+  --color-slate-300: #b9bfa8;
+  --color-slate-400: #5f685c;
+  --color-slate-500: #5f685c;
+  --color-slate-600: #465447;
+  --color-slate-700: #465447;
+  --color-slate-800: #2f3b33;
+  --color-slate-900: #29352d;
+  --color-slate-950: #1f2822;
+
+  /* Mint / moss (replaces emerald, teal, green) */
+  --color-emerald-50: #e2edd8;
+  --color-emerald-100: #d3eac9;
+  --color-emerald-200: #bfdcb2;
+  --color-emerald-300: #a6cf98;
+  --color-emerald-400: #8dcbb0;
+  --color-emerald-500: #5e9b6e;
+  --color-emerald-600: #3d7049;
+  --color-emerald-700: #2f5c3a;
+  --color-emerald-800: #29352d;
+  --color-emerald-900: #29352d;
+  --color-emerald-950: #1f2822;
+
+  --color-teal-50: #e2edd8;
+  --color-teal-100: #d3eac9;
+  --color-teal-200: #bfdcb2;
+  --color-teal-300: #a6cf98;
+  --color-teal-400: #8dcbb0;
+  --color-teal-500: #5e9b6e;
+  --color-teal-600: #3d7049;
+  --color-teal-700: #2f5c3a;
+  --color-teal-800: #29352d;
+  --color-teal-900: #29352d;
+
+  --color-green-50: #e2edd8;
+  --color-green-100: #d3eac9;
+  --color-green-500: #5e9b6e;
+  --color-green-600: #3d7049;
+  --color-green-700: #2f5c3a;
+
+  /* Coral / brick (replaces rose, red) */
+  --color-rose-50: #fbe6dd;
+  --color-rose-100: #f6c6b7;
+  --color-rose-200: #efb19f;
+  --color-rose-300: #e9876a;
+  --color-rose-400: #ed805d;
+  --color-rose-500: #d9643f;
+  --color-rose-600: #a94225;
+  --color-rose-700: #8f371e;
+  --color-rose-800: #6f2a16;
+  --color-rose-900: #4f1e10;
+  --color-rose-950: #3a160c;
+
+  --color-red-50: #fbe6dd;
+  --color-red-100: #f6c6b7;
+  --color-red-500: #d9643f;
+  --color-red-600: #a94225;
+  --color-red-700: #8f371e;
+
+  /* Sunny yellow (replaces amber, yellow) */
+  --color-amber-50: #fff3cc;
+  --color-amber-100: #ffe8a3;
+  --color-amber-200: #ffdc7c;
+  --color-amber-300: #ffcf56;
+  --color-amber-400: #ffcf56;
+  --color-amber-500: #d9a21b;
+  --color-amber-600: #8a6200;
+  --color-amber-700: #735100;
+  --color-amber-800: #5a3f00;
+  --color-amber-900: #3f2c00;
+  --color-amber-950: #2d2000;
+
+  /* Accent blue (replaces sky, blue, indigo) */
+  --color-sky-50: #e6f0fa;
+  --color-sky-100: #b4d3ef;
+  --color-sky-200: #9cc3e8;
+  --color-sky-300: #7ba5d6;
+  --color-sky-400: #6c94c5;
+  --color-sky-500: #4a76c0;
+  --color-sky-600: #355eae;
+  --color-sky-700: #294b8d;
+  --color-sky-800: #213d73;
+  --color-sky-900: #1a3058;
+
+  --color-blue-50: #e6f0fa;
+  --color-blue-100: #b4d3ef;
+  --color-blue-500: #4a76c0;
+  --color-blue-600: #355eae;
+  --color-blue-700: #294b8d;
+
+  --color-indigo-50: #e6f0fa;
+  --color-indigo-100: #b4d3ef;
+  --color-indigo-500: #4a76c0;
+  --color-indigo-600: #355eae;
+  --color-indigo-700: #294b8d;
+
+  /* Shape language: generous radii, hard (blur-free) shadows */
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 11px;
+  --radius-2xl: 18px;
+  --radius-3xl: 28px;
+
+  --shadow-2xs: 1px 2px 0 #29352d;
+  --shadow-xs: 2px 3px 0 #29352d;
+  --shadow-sm: 3px 4px 0 #29352d;
+  --shadow: 3px 4px 0 #29352d;
+  --shadow-md: 4px 5px 0 #29352d;
+  --shadow-lg: 5px 7px 0 #29352d;
+  --shadow-xl: 5px 7px 0 #29352d;
+  --shadow-2xl: 6px 7px 0 #29352d;
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. Raw tokens for hand-written components                           */
+/* ------------------------------------------------------------------ */
+:root {
+  --cc-paper: #faf5e9;
+  --cc-surface: #fffdf6;
+  --cc-panel: #f3efdf;
+  --cc-panel-2: #e8eddc;
+  --cc-ink: #29352d;
+  --cc-ink-2: #465447;
+  --cc-ink-3: #5f685c;
+  --cc-accent: #355eae;
+  --cc-accent-hover: #294b8d;
+  --cc-blue: #b4d3ef;
+  --cc-yellow: #ffcf56;
+  --cc-green: #d3eac9;
+  --cc-peach: #f6c6b7;
+  --cc-hero: #e2edd8;
+  --cc-orange: #ed805d;
+  --cc-brick: #a94225;
+  --cc-mint: #8dcbb0;
+  --cc-p1: #e9876a;
+  --cc-p2: #7ba5d6;
+  --cc-rule: #7f9275;
+
+  --cc-shadow-sm: 3px 4px 0 var(--cc-ink);
+  --cc-shadow-lg: 5px 7px 0 var(--cc-ink);
+  --cc-shadow-hero: 6px 7px 0 var(--cc-ink);
+
+  --font-display: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  --font-body: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+}
 
 @layer base {
-  :root {
-    --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-    --font-body: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  }
-
   html {
     font-family: var(--font-body);
+    color-scheme: light !important;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--cc-paper);
+    background-image: radial-gradient(#c7c9b5 0.8px, transparent 0.8px);
+    background-size: 22px 22px;
+    color: var(--cc-ink);
+  }
+
+  ::selection {
+    background: var(--cc-yellow);
+    color: var(--cc-ink);
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
     text-wrap: balance;
   }
 
-  code, pre, .font-mono {
+  h1 {
+    font-weight: 900;
+  }
+
+  h2, h3 {
+    font-weight: 800;
+  }
+
+  code, pre, kbd, .font-mono {
     font-family: var(--font-mono);
+  }
+
+  a {
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--cc-accent) !important;
+    outline-offset: 2px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--cc-ink);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. Neo-brutal overrides for existing utility patterns.              */
+/*    Unlayered on purpose: they must beat Tailwind's utilities layer. */
+/* ------------------------------------------------------------------ */
+
+/* No glassmorphism. */
+.backdrop-blur-xs,
+.backdrop-blur-sm,
+.backdrop-blur,
+.backdrop-blur-md,
+.backdrop-blur-lg {
+  backdrop-filter: none !important;
+}
+
+/* Modal scrims: flat ink wash instead of blur. */
+.bg-black\/50,
+.bg-zinc-950\/70 {
+  background-color: rgb(41 53 45 / 0.45) !important;
+}
+
+/* Structural borders become ink lines… */
+.border-zinc-200,
+.border-zinc-300,
+.border-zinc-900,
+[class*="border-zinc-200/"],
+[class*="border-zinc-300/"] {
+  border-color: var(--cc-ink);
+}
+
+/* …and boxed elements get the chunky 2px sticker outline. */
+:is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl).border:not(.border-dashed):not(.border-2) {
+  border-width: 2px;
+}
+
+/* Hairline dividers inside cards turn into dashed rules. */
+.border-b.border-zinc-100,
+.border-t.border-zinc-100,
+[class*="border-b"][class*="border-zinc-200/"],
+[class*="border-t"][class*="border-zinc-200/"] {
+  border-color: var(--cc-rule);
+  border-style: dashed;
+}
+:is(.border-b, .border-t, .border-r, .border-l):not(.border):is(.border-zinc-200, .border-zinc-100, [class*="border-zinc-200/"]) {
+  border-width: 0;
+  border-style: dashed;
+  border-color: var(--cc-rule);
+}
+.border-b:not(.border):is(.border-zinc-200, .border-zinc-100, [class*="border-zinc-200/"]) { border-bottom-width: 1px; }
+.border-t:not(.border):is(.border-zinc-200, .border-zinc-100, [class*="border-zinc-200/"]) { border-top-width: 1px; }
+
+.divide-zinc-100 > :not(:last-child),
+.divide-zinc-200 > :not(:last-child) {
+  border-color: var(--cc-rule);
+  border-style: dashed;
+}
+
+/* Cards: every large rounded bordered surface floats on a hard shadow. */
+.rounded-2xl.border:not(.border-dashed),
+.rounded-3xl.border {
+  box-shadow: var(--cc-shadow-sm);
+}
+
+/* Dashed drop zones stay dashed, but in ink. */
+.border-dashed.border-2 {
+  border-color: var(--cc-ink);
+}
+
+/* Primary (formerly black) controls become sunny-yellow sticker buttons. */
+:is(.rounded-md, .rounded-lg, .rounded-xl).bg-zinc-900 {
+  background-color: var(--cc-yellow);
+  color: var(--cc-ink);
+  border: 2px solid var(--cc-ink);
+  font-weight: 800;
+}
+:is(.rounded-md, .rounded-lg, .rounded-xl).bg-zinc-900 svg {
+  color: var(--cc-ink);
+}
+:is(.rounded-md, .rounded-lg, .rounded-xl).bg-zinc-900.text-white {
+  color: var(--cc-ink);
+}
+.hover\:bg-zinc-800:is(.bg-zinc-900):hover {
+  background-color: #ffd873;
+}
+
+/* Tactile press for real buttons (bordered or primary). */
+:is(button, a, label[role="button"]):is(.rounded-lg, .rounded-xl):is(.border, .bg-zinc-900) {
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+  box-shadow: 2px 3px 0 var(--cc-ink);
+}
+:is(button, a, label[role="button"]):is(.rounded-lg, .rounded-xl):is(.border, .bg-zinc-900):not(:disabled):hover {
+  transform: translate(-1px, -2px);
+  box-shadow: 3px 5px 0 var(--cc-ink);
+}
+:is(button, a, label[role="button"]):is(.rounded-lg, .rounded-xl):is(.border, .bg-zinc-900):not(:disabled):active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+/* Text fields: paper inputs with ink outline. */
+:is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea).border {
+  border-width: 2px;
+  border-color: var(--cc-ink);
+  background-color: var(--cc-surface);
+}
+:is(input, select, textarea):focus {
+  border-color: var(--cc-accent) !important;
+}
+
+/* Progress tracks get an outline so they read like a capsule. */
+.rounded-full.bg-zinc-200.overflow-hidden {
+  background-color: var(--cc-panel);
+  box-shadow: inset 0 0 0 1.5px var(--cc-ink);
+}
+
+/* Tables: zebra rows, ink header. */
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+thead th {
+  background-color: var(--cc-panel-2);
+  color: var(--cc-ink);
+  font-weight: 800;
+}
+tbody tr:nth-child(odd) {
+  background-color: var(--cc-surface);
+}
+tbody tr:nth-child(even) {
+  background-color: #eef2e4;
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. Hand-written clubhouse components                                */
+/* ------------------------------------------------------------------ */
+.cc-skip-link {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  padding: 10px 16px;
+  border: 2px solid var(--cc-ink);
+  border-radius: 11px;
+  background: var(--cc-yellow);
+  color: var(--cc-ink);
+  font-weight: 800;
+  box-shadow: var(--cc-shadow-sm);
+  transition: top 0.15s ease;
+}
+.cc-skip-link:focus {
+  top: 12px;
+}
+
+.cc-btn {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 18px;
+  border: 2px solid var(--cc-ink);
+  border-radius: 11px;
+  background: var(--cc-blue);
+  color: var(--cc-ink);
+  font-weight: 800;
+  font-size: 14px;
+  box-shadow: 2px 3px 0 var(--cc-ink);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  cursor: pointer;
+  text-decoration: none;
+}
+.cc-btn:hover {
+  transform: translate(-1px, -2px);
+  box-shadow: 3px 5px 0 var(--cc-ink);
+}
+.cc-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+.cc-btn--yellow { background: var(--cc-yellow); }
+.cc-btn--green { background: var(--cc-green); }
+.cc-btn--peach { background: var(--cc-peach); }
+.cc-btn--paper { background: var(--cc-surface); }
+.cc-btn--sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-radius: 10px;
+}
+
+.cc-card {
+  border: 2px solid var(--cc-ink);
+  border-radius: 18px;
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-sm);
+}
+
+.cc-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 2px solid var(--cc-ink);
+  border-radius: 999px;
+  background: var(--cc-yellow);
+  color: var(--cc-ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  transform: rotate(-3deg);
+  box-shadow: 2px 2px 0 var(--cc-ink);
+}
+
+.cc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 11px;
+  border: 2px solid var(--cc-ink);
+  border-radius: 999px;
+  background: var(--cc-green);
+  color: var(--cc-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.cc-pill__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1.5px solid var(--cc-ink);
+  background: #5e9b6e;
+  flex-shrink: 0;
+}
+
+.cc-hero {
+  position: relative;
+  border: 2px solid var(--cc-ink);
+  border-radius: 28px;
+  background: var(--cc-hero);
+  box-shadow: var(--cc-shadow-hero);
+  overflow: hidden;
+}
+.cc-hero__title {
+  font-weight: 900;
+  font-size: clamp(34px, 5.4vw, 68px);
+  letter-spacing: -0.055em;
+  line-height: 1.07;
+  color: var(--cc-ink);
+}
+.cc-hero__title em {
+  font-style: normal;
+  color: var(--cc-brick);
+}
+
+.cc-mascot {
+  transform: rotate(-5deg);
+  filter: drop-shadow(0 7px 0 rgba(41, 53, 45, 0.08));
+}
+.cc-mascot-caption {
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--cc-ink-2);
+}
+
+.cc-sticker {
+  display: inline-block;
+  transform: rotate(-3deg);
+}
+
+.cc-rule {
+  border: 0;
+  border-top: 1px dashed var(--cc-rule);
+}
+
+/* Navbar tab */
+.cc-tab {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 2px solid transparent;
+  border-radius: 11px;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+.cc-tab:hover {
+  border-color: var(--cc-ink);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+}
+.cc-tab[aria-current="page"] {
+  border-color: var(--cc-ink);
+  background: var(--cc-yellow);
+  color: var(--cc-ink);
+  font-weight: 800;
+  box-shadow: 2px 3px 0 var(--cc-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }
 
