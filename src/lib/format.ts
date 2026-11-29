@@ -1,3 +1,5 @@
+import { hasAndroidFileSaver, saveBlobToAndroidDownloads } from "./android-native-bridge";
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
@@ -47,6 +49,12 @@ export function downloadBinaryFile(filename: string, bytes: Uint8Array, mimeType
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   const blob = new Blob([copy.buffer], { type: mimeType });
+  if (hasAndroidFileSaver()) {
+    void saveBlobToAndroidDownloads(filename, blob).catch((error: unknown) => {
+      window.alert(`Không thể lưu tệp: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

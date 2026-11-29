@@ -16,6 +16,7 @@ import type { RelayProfileMode } from "../lib/relay-manager";
 import type { Locale } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
 import { BitMascot } from "./BitMascot";
+import { hasNativeDirectTcp } from "../protocol/croc/native-tcp";
 
 const NAV_ICONS: Record<NavDestinationId, React.ComponentType<{ className?: string }>> = {
   send: ArrowUpFromLine,
@@ -61,15 +62,18 @@ export const AppShell: React.FC<AppShellProps> = ({
   const vi = locale === "vi";
   const destinations = getNavDestinations(locale);
   const isLocalLab = relayProfile === "local-dual" || relayProfile === "local-lab";
+  const androidDirectTcp = hasNativeDirectTcp();
 
-  const bridgeLabel =
-    bridgeHealthy === null
+  const bridgeLabel = androidDirectTcp
+    ? vi ? "Android · TCP Relay trực tiếp" : "Android · Direct Relay TCP"
+    : bridgeHealthy === null
       ? vi ? "Đang gọi bridge…" : "Connecting bridge…"
       : bridgeHealthy
         ? vi ? "Bridge cục bộ · cổng 3000" : "Local bridge · port 3000"
         : vi ? "Chưa kết nối bridge" : "Bridge disconnected";
-  const bridgeDot =
-    bridgeHealthy === null ? "#ffcf56" : bridgeHealthy ? "#5e9b6e" : "#ed805d";
+  const bridgeDot = androidDirectTcp
+    ? "#5e9b6e"
+    : bridgeHealthy === null ? "#ffcf56" : bridgeHealthy ? "#5e9b6e" : "#ed805d";
 
   return (
     <div className="min-h-screen text-[#29352d] antialiased">
