@@ -5,8 +5,8 @@ import {
   getTranslations,
   persistLocale,
   resolveInitialLocale,
-  type Locale,
 } from "./i18n";
+import { protocolEventBus } from "../protocol/event-bus";
 
 class MemoryStorage implements Storage {
   private data = new Map<string, string>();
@@ -112,4 +112,24 @@ test("all action button translations strictly enforce 1 to 3 word economy", () =
 
   checkButtons(DICTIONARY.vi, "vi");
   checkButtons(DICTIONARY.en, "en");
+});
+
+test("protocolEventBus PAKE steps map cleanly to localized inspector.pakeSteps", () => {
+  protocolEventBus.reset();
+  const snap = protocolEventBus.getSnapshot();
+  assert.ok(snap.pakeSteps.length === 5);
+
+  for (const step of snap.pakeSteps) {
+    assert.ok(step.id, "Step must include stable id");
+    assert.equal(step.id, step.step);
+    assert.ok(step.label.length > 0, "Step must include English fallback label");
+    assert.ok(
+      DICTIONARY.vi.inspector.pakeSteps[step.id].length > 0,
+      `Missing vi label for step ${step.id}`,
+    );
+    assert.ok(
+      DICTIONARY.en.inspector.pakeSteps[step.id].length > 0,
+      `Missing en label for step ${step.id}`,
+    );
+  }
 });

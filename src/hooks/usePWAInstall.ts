@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -15,28 +15,81 @@ declare global {
   }
 }
 
+type InstalledWindow = Window & {
+  Capacitor?: { isNativePlatform?: () => boolean };
+  CrocDirectTcp?: unknown;
+  crocDesktop?: unknown;
+  MSStream?: unknown;
+};
+
+type InstalledNavigator = Navigator & {
+  standalone?: boolean;
+  getInstalledRelatedApps?: () => Promise<unknown[]>;
+};
+
+const DISPLAY_MODE_QUERIES = [
+  "(display-mode: standalone)",
+  "(display-mode: window-controls-overlay)",
+  "(display-mode: minimal-ui)",
+] as const;
+
+function detectInstalledApp(): boolean {
+  if (typeof window === "undefined") return false;
+  const win = window as InstalledWindow;
+  const nav = window.navigator as InstalledNavigator;
+
+  if (typeof window.matchMedia === "function") {
+    for (const query of DISPLAY_MODE_QUERIES) {
+      if (window.matchMedia(query).matches) return true;
+    }
+  }
+
+  if (nav.standalone === true) return true;
+
+  try {
+    if (win.Capacitor?.isNativePlatform?.() === true) return true;
+  } catch {
+    // Ignore malformed Capacitor bridge
+  }
+  if (win.CrocDirectTcp !== undefined) return true;
+  if (win.crocDesktop !== undefined) return true;
+
+  if (typeof nav.userAgent === "string" && nav.userAgent.includes("Electron")) {
+    return true;
+  }
+
+  return false;
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return (
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (window.navigator as Navigator & { standalone?: boolean }).standalone === true
-    );
-  });
+  const confirmedInstalledRef = useRef(false);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => detectInstalledApp());
 
   const isIOS =
     typeof navigator !== "undefined" &&
     /iPad|iPhone|iPod/.test(navigator.userAgent) &&
-    !(window as unknown as { MSStream?: unknown }).MSStream;
+    !(window as InstalledWindow).MSStream;
 
   useEffect(() => {
+    let cancelled = false;
+
+    const syncInstalled = () => {
+      if (cancelled) return;
+      if (confirmedInstalledRef.current || detectInstalledApp()) {
+        setIsInstalled(true);
+      } else {
+        setIsInstalled(false);
+      }
+    };
+
     const handleBeforeInstall = (e: BeforeInstallPromptEvent) => {
       e.preventDefault();
       setDeferredPrompt(e);
     };
 
     const handleInstalled = () => {
+      confirmedInstalledRef.current = true;
       setIsInstalled(true);
       setDeferredPrompt(null);
     };
@@ -44,16 +97,36 @@ export function usePWAInstall() {
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
     window.addEventListener("appinstalled", handleInstalled);
 
-    const mediaQuery = window.matchMedia("(display-mode: standalone)");
-    const handleDisplayChange = (e: MediaQueryListEvent) => {
-      setIsInstalled(e.matches);
-    };
-    mediaQuery.addEventListener("change", handleDisplayChange);
+    const mediaQueries =
+      typeof window.matchMedia === "function"
+        ? DISPLAY_MODE_QUERIES.map((q) => window.matchMedia(q))
+        : [];
+    for (const mq of mediaQueries) {
+      mq.addEventListener("change", syncInstalled);
+    }
+
+    const nav = window.navigator as InstalledNavigator;
+    if (typeof nav.getInstalledRelatedApps === "function") {
+      void nav
+        .getInstalledRelatedApps()
+        .then((apps) => {
+          if (!cancelled && Array.isArray(apps) && apps.length > 0) {
+            confirmedInstalledRef.current = true;
+            setIsInstalled(true);
+          }
+        })
+        .catch(() => {
+          // Ignore browsers where getInstalledRelatedApps throws in non-top-level contexts
+        });
+    }
 
     return () => {
+      cancelled = true;
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
       window.removeEventListener("appinstalled", handleInstalled);
-      mediaQuery.removeEventListener("change", handleDisplayChange);
+      for (const mq of mediaQueries) {
+        mq.removeEventListener("change", syncInstalled);
+      }
     };
   }, []);
 
@@ -62,6 +135,7 @@ export function usePWAInstall() {
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
     if (outcome === "accepted") {
+      confirmedInstalledRef.current = true;
       setIsInstalled(true);
     }
     setDeferredPrompt(null);

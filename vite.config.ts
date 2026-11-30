@@ -26,6 +26,10 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: [
         "icon.svg",
+        "icon-maskable.svg",
+        "favicon.ico",
+        "favicon-16x16.png",
+        "favicon-32x32.png",
         "apple-touch-icon.png",
         "pwa-192x192.png",
         "pwa-512x512.png",
@@ -36,9 +40,9 @@ export default defineConfig({
         name: "CrocFlow — Encrypted File Transfer",
         short_name: "CrocFlow",
         description:
-          "Truyền file & thư mục mã hóa đầu-cuối đa nền tảng (Android, Desktop, PWA), tương thích croc CLI và getcroc.com.",
-        theme_color: "#faf5e9",
-        background_color: "#faf5e9",
+          "End-to-end encrypted file transfer app compatible with croc CLI — folder transfers, dual-relay streaming, and browser resume.",
+        theme_color: "#0F172A",
+        background_color: "#0F172A",
         display: "standalone",
         start_url: "/",
         scope: "/",

@@ -2,55 +2,71 @@
 
 [English](README.md) | [Tiếng Việt](README_VI.md)
 
-CrocFlow là ứng dụng truyền tệp, thư mục và văn bản mã hóa đầu cuối đa nền tảng được xây dựng bằng TypeScript và React. Ứng dụng triển khai bộ giao thức Croc v11 tương thích với công cụ dòng lệnh Go `croc` CLI và `getcroc.com`, đồng thời cung cấp Chế độ Nâng cao hỗ trợ Bản Kê Thư Mục (Folder Manifest), Bộ Nhớ Đệm Khôi Phục (Resume Cache) theo từng Chunk bằng SHA-256 trong IndexedDB và Truyền Song Song 2 Relay kèm Chuyển Lỗi Tự Động (Failover) đối xứng.
+CrocFlow là ứng dụng truyền tệp, thư mục và văn bản mã hóa đầu cuối đa nền tảng được xây dựng bằng React 19, TypeScript và Node.js. Ứng dụng triển khai bộ giao thức Croc v11 tương thích dây với công cụ dòng lệnh Go `croc` CLI và `getcroc.com`, đồng thời cung cấp Chế độ Nâng cao với thỏa thuận khóa SPAKE2 P-256, truyền song song hai relay có chuyển lỗi đối xứng và khôi phục dữ liệu theo mã băm SHA-256 trên IndexedDB.
 
-## Các Chế Độ Truyền
+## Điểm Nổi Bật Kỹ Thuật
+
+- **Tương thích giao thức dây Croc v11 bằng TypeScript**: Triển khai bộ đóng khung tiền tố độ dài 8 byte `"croc"` (`0x63726f63`, `MAX_FRAME_SIZE = 64 MiB`), phân mảnh `32 KiB`, nén `DEFLATE` thô (`deflate-raw`), gộp tệp nhỏ và kiểm tra toàn vẹn `XXH64` để giao tiếp trực tiếp với Go `croc` v11 CLI.
+- **Mã hóa đầu cuối SPAKE2 (NIST P-256) + AES-256-GCM tại máy khách**: Thực thi SPAKE2 tương thích `pake/v3` (`"p256"`, ngữ cảnh `"peer-transfer"`) ngoài luồng giao diện qua Web Worker (`src/protocol/croc/engine-worker.ts`) và Web Crypto, dẫn xuất khóa theo RFC 5869 HKDF-SHA-256 (`derivePeerKeys` với thẻ xác thực hai chiều `confirmationA`/`confirmationB`) và mã hóa từng khung bằng AES-256-GCM với IV ngẫu nhiên 12 byte.
+- **Truyền song song Dual-Relay & chuyển lỗi đối xứng**: `DualRelayScheduler` phân bổ Chunk chẵn (`0, 2, 4…`) qua Relay Alpha và Chunk lẻ (`1, 3, 5…`) qua Relay Beta với cửa sổ gối đầu giới hạn (`MAX_IN_FLIGHT_PER_LANE = 4`, `chunkDelayMs = 0`), thương lượng năng lực (`dualRelayAccepted`), phát lại PAKE bất biến khi bên nhận vào trước, và chuyển hướng đối xứng `triggerAlphaFailover()` / `triggerBetaFailover()` khi đứt kết nối, nhận `lane-down` hoặc phát hiện nghẽn.
+- **Khôi phục phiên truyền theo SHA-256 trên IndexedDB**: `buildFolderManifest` tính mã băm SHA-256 cho từng Chunk (mặc định `64 KiB`; tùy chọn `16 KB` / `64 KB` / `256 KB`) và toàn bộ tệp, lưu các Chunk đã xác thực vào IndexedDB (`crocflow-resume-db`) để `computeResumePlan` bỏ qua phần dữ liệu đã nhận khi kết nối lại.
+- **Máy Chủ Cầu Nối WebSocket-TCP chống SSRF**: `server.ts` và `server/bridge-allowlist.ts` chuyển tiếp khung WebSocket (`/ws`) sang các Croc TCP Relay trong danh sách cho phép chỉ thông qua chỉ số nguyên, chặn toàn bộ dải địa chỉ riêng tư, loopback, CGNAT, link-local và metadata đám mây, đồng thời vận hành `LocalDualRelayNode` trong bộ nhớ tại `/ws-dual`.
+- **Đóng gói đa nền tảng từ một mã nguồn**: Triển khai thành Vite PWA, ứng dụng Electron Desktop (`packaging/desktop/`) kèm Bridge Server đóng gói sẵn bằng `esbuild`, và Capacitor Android APK (`native/android/CrocDirectTcpBridge.java`) mở socket TCP trực tiếp tới Croc Relay công cộng không cần cầu nối trung gian.
+
+## So Sánh Hai Chế Độ Truyền
 
 | Thành phần | Chế Độ Chuẩn Croc v11 (Standard Mode) | Chế Độ Nâng Cao CrocFlow (Enhanced Mode) |
 | :--- | :--- | :--- |
 | Khả năng tương thích | `croc` v11 CLI chính thức và `getcroc.com` | Giữa các ứng dụng CrocFlow với nhau |
-| Trao đổi khóa | PAKE v2 (SPAKE2 trên NIST P-256) + HKDF-SHA-256 | ECDH tạm thời (NIST P-256) gắn với Mã Bí Mật (Codephrase) qua HKDF-SHA-256 |
-| Mã hóa dữ liệu | AES-256-GCM (IV 12-byte), nén DEFLATE thô | AES-256-GCM (IV ngẫu nhiên 12-byte cho mỗi thông điệp) |
-| Kiểm tra toàn vẹn | Mã băm XXH64 toàn tệp | Mã băm SHA-256 từng Chunk và toàn tệp |
-| Thư mục và khôi phục | Đóng gói tệp/thư mục theo khung Croc v11 | Folder Manifest chuẩn hóa đường dẫn và Resume Cache trên IndexedDB |
-| Định tuyến Relay | Một Nút Chuyển Tiếp (Relay Node) chọn theo Codephrase | Một hoặc hai Relay (Chunk chẵn qua Relay Alpha, Chunk lẻ qua Relay Beta) kèm Failover |
-| Chẩn đoán | Bảng Soi Giao Thức (bắt tay, tiến độ truyền) | Bảng Soi Giao Thức (bắt tay, lưới Chunk theo kênh, RTT đo thực tế, trạng thái Failover) |
+| Trao đổi khóa hai đầu | SPAKE2 (NIST P-256) + HKDF-SHA-256 (`confirmationA` / `confirmationB`) | SPAKE2 (NIST P-256) + HKDF-SHA-256 (`confirmationA` / `confirmationB`) |
+| Mã hóa dữ liệu | AES-256-GCM (IV ngẫu nhiên 12 byte), nén `DEFLATE` thô | AES-256-GCM (IV ngẫu nhiên 12 byte cho mỗi thông điệp) |
+| Phân mảnh & toàn vẹn | Chunk `32 KiB`, mã băm `XXH64` toàn tệp, gộp tệp nhỏ | Chunk mặc định `64 KiB` (`16 KB` / `64 KB` / `256 KB`), `SHA-256` từng Chunk & toàn tệp |
+| Thư mục & khôi phục | Đóng gói theo khung Croc v11 | `FolderManifest` phân cấp + `ResumeCache` trên IndexedDB (`crocflow-resume-db`) |
+| Định tuyến Relay | Một Relay Node chọn theo `SHA-256(secret) % N` | Đơn kênh hoặc Dual-Relay (`alphaIdx`, `(alphaIdx + 1) % N` hoặc `/ws-dual`) + failover đối xứng |
+| Chẩn đoán | Bảng Soi Giao Thức (bắt tay, tiến độ truyền) | Bảng Soi Giao Thức (mốc PAKE, số Chunk Alpha/Beta, RTT đo thực tế, trạng thái failover) |
 
 ## Kiến Trúc Hệ Thống
 
 ```text
-+-------------------------------------------------------------------------+
-|                Ứng Dụng CrocFlow (React 19 + TypeScript)                |
-|  Chế độ Chuẩn:    src/protocol/croc/*                                   |
-|  Chế độ Nâng cao: src/protocol/enhanced/* (Folder Manifest, Resume)     |
-+--------------------+---------------------------------+------------------+
-                     | WebSocket /ws                   | WebSocket /ws-dual
-                     v                                 v
-+-------------------------------------------------------------------------+
-|                 Máy Chủ Cầu Nối Node.js (server.ts)                     |
-|  /ws                  Cầu nối WebSocket-TCP theo allowlist (chống SSRF) |
-|  /ws-dual             Phòng Lab 2 Relay cục bộ (Alpha & Beta)           |
-|  /api/relays/status   Danh sách relay công cộng & bộ đếm Alpha/Beta     |
-|  /api/relays/ping     Đo TCP RTT (công cộng) & đo vòng lặp (alpha/beta) |
-|  /api/runtime-config  Cấu hình JSON runtime cho vỏ ứng dụng di động     |
-|  /healthz             Điểm kiểm tra trạng thái dạng văn bản thuần       |
-+--------------------+----------------------------------------------------+
-                     | Socket TCP thuần (cổng 9009-9017)
-                     v
-+-------------------------------------------------------------------------+
-|        Cụm Relay Croc Công Cộng (1.getcroc.com .. 4.getcroc.com)        |
-|        Tương thích giao thức dây với Go croc CLI & getcroc.com          |
-+-------------------------------------------------------------------------+
++-----------------------------------------------------------------------------+
+|                  Ứng Dụng CrocFlow (React 19 + TypeScript)                  |
+|  Chế độ Chuẩn:    src/protocol/croc/* (Web Worker engine-worker.ts)         |
+|  Chế độ Nâng cao: src/protocol/enhanced/* (DualRelayScheduler, ResumeCache) |
++-------------------+-----------------------------------+---------------------+
+                    | WebSocket /ws                     | WebSocket /ws-dual
+                    v                                   v
++-----------------------------------------------------------------------------+
+|                   Máy Chủ Cầu Nối Node.js (server.ts)                       |
+|  /ws                  Cầu nối WS-TCP theo allowlist (bridge-allowlist.ts)   |
+|  /ws-dual             LocalDualRelayNode trong bộ nhớ (kênh Alpha & Beta)   |
+|  /api/relays/status   Danh sách relay công cộng & bộ đếm kênh Alpha/Beta    |
+|  /api/relays/ping     Đo TCP RTT (công cộng) & đo vòng lặp (alpha/beta)     |
+|  /api/runtime-config  Cấu hình JSON runtime (+ /config.js)                  |
+|  /healthz             Điểm kiểm tra trạng thái dạng văn bản thuần           |
++-------------------+---------------------------------------------------------+
+                    | TCP thuần (cổng 9009-9017)
+                    ^
+                    |  (Android APK bỏ qua /ws nhờ CrocDirectTcpBridge.java)
+                    v
++-----------------------------------------------------------------------------+
+|            Cụm Relay Croc Công Cộng (1.getcroc.com .. 4.getcroc.com)        |
+|            Tương thích giao thức dây với Go croc CLI & getcroc.com          |
++-----------------------------------------------------------------------------+
 ```
 
-Cả hai chế độ truyền đều tuân theo Hồ Sơ Relay (Relay Profile) đang kích hoạt:
+- **Public Croc Relays**: Web/PWA và Electron Desktop kết nối qua `/ws` trên Bridge Server; Android APK sử dụng `CrocDirectTcpBridge.java` để mở kết nối TCP thuần trực tiếp tới `1.getcroc.com`–`4.getcroc.com` qua các cổng `9009–9017`. Ở Chế độ Nâng cao, Dual-Relay ghép cặp chỉ số relay xác định `(alphaIndex, (alphaIndex + 1) % N)` (tự thu gọn về một kênh Alpha nếu có ít hơn hai relay).
+- **Local Dual-Relay Lab**: Định tuyến Chế độ Nâng cao qua `/ws-dual` vào hai phòng tách biệt trong bộ nhớ (`alpha` và `beta`) thuộc `LocalDualRelayNode` (`server/local-dual-relay.ts`) để kiểm thử truyền hai kênh và chuyển lỗi trên mạng nội bộ hoặc khi ngoại tuyến.
 
-- **Public Croc Relays**: Kết nối qua điểm cuối `/ws` trên Máy Chủ Cầu Nối tới `1.getcroc.com`–`4.getcroc.com` qua các cổng TCP `9009–9017`. Ở Chế độ Nâng cao, Truyền Song Song 2 Relay ghép cặp chỉ số relay xác định `(alphaIdx, (alphaIdx + 1) % N)` thông qua `connectRelay` và định khung có tiền tố độ dài.
-- **Local Dual-Relay Lab**: Định tuyến Chế độ Nâng cao qua `/ws-dual` vào các phòng tách biệt trong bộ nhớ (`alpha` và `beta`) do `LocalDualRelayNode` (`server/local-dual-relay.ts`) quản lý, phục vụ thử nghiệm Truyền Song Song 2 Relay và Failover trong mạng nội bộ bị chặn cổng hoặc ngoại tuyến.
+## Mô Hình Bảo Mật
 
-## Cài Đặt, Build và Kiểm Thử
+- **Relay không đọc được dữ liệu & Thỏa thuận khóa PAKE**: Codephrase không bao giờ đi qua mạng. Cả Chế độ Chuẩn và Chế độ Nâng cao đều tạo bí mật chung qua SPAKE2 trên đường cong NIST P-256 (`purpose = "peer-transfer"`), gắn ngữ cảnh phiên và salt ngẫu nhiên 32 byte bằng RFC 5869 HKDF-SHA-256 (`croc/spake2/channel/v2`), đối chiếu thẻ HMAC-SHA-256 hai chiều (`confirmationA`, `confirmationB`) và mã hóa luồng bằng AES-256-GCM. Xác thực phòng trên relay công cộng ở Chế độ Chuẩn dùng PAKE đường cong `siec` + `PBKDF2-SHA-256`; Chế độ Nâng cao dùng định danh phòng băm `cf-<sha256>`.
+- **Chống SSRF trên Máy Chủ Cầu Nối (`server/bridge-allowlist.ts`)**: `/ws` và `/api/relays/ping` chỉ nhận chỉ số nguyên của relay đã cấu hình và cổng hợp lệ (`9009–9017`, mặc định `1.getcroc.com`–`4.getcroc.com`). Hàm `isPrivateOrLoopbackHost()` chặn `localhost`, `.local`, `.internal`, `127.0.0.0/8`, dải riêng RFC 1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), CGNAT (`100.64.0.0/10`), link-local/metadata đám mây (`169.254.0.0/16`), và IPv6 ULA/link-local (`fc00::/7`, `fe80::/10`). CORS cho `/healthz` và `/api/*` giới hạn theo origin của Capacitor WebView.
+- **Chống leo thư mục (`src/protocol/enhanced/manifest.ts`)**: `sanitizeRelativePath()` chuẩn hóa dấu phân cách và chặn `..`, đường dẫn bắt đầu bằng `/`, ký tự ổ đĩa Windows (`C:`) và ký tự điều khiển ASCII (CWE-22).
+- **Mật Mã Nhóm Xoay Vòng Hàng Tháng (`src/lib/group-passphrase.ts`)**: `deriveMonthlyGroupCode()` sử dụng Web Crypto HKDF-SHA-256 với salt theo chu kỳ UTC `crocflow-group-v1:YYYY-MM` và info `"monthly-rotating-codephrase"` để dẫn xuất cụm 3 từ EFF kèm dấu vân tay kiểm chứng 4 byte hex.
 
-Yêu cầu môi trường: Node.js 20 LTS hoặc 22 LTS và npm.
+## Nền Tảng Triển Khai & Khởi Chạy Nhanh
+
+Yêu cầu: Node.js 20 LTS hoặc 22 LTS và npm.
 
 ```bash
 git clone https://github.com/<org>/croc-gui-networkprogrammingcourse.git
@@ -59,49 +75,46 @@ npm install
 npm run dev
 ```
 
-Lệnh `npm run dev` thực thi `tsx server.ts`, lắng nghe trên `0.0.0.0:3000` với Vite middleware. Truy cập `http://localhost:3000` trên máy cục bộ hoặc `http://<dia-chi-ip-lan>:3000` từ thiết bị khác trong cùng mạng LAN.
-
-Các lệnh kiểm tra và đóng gói trong `package.json`:
+Lệnh `npm run dev` khởi chạy `tsx server.ts` tại `0.0.0.0:3000` tích hợp Vite dev middleware (`http://localhost:3000` trên máy cục bộ hoặc `http://<lan-ip>:3000` trong mạng LAN).
 
 ```bash
 npm run lint   # Kiểm tra kiểu TypeScript (tsc --noEmit)
 npm test       # Chạy kiểm thử đơn vị và tích hợp (tsx --test "src/**/*.test.ts" "server/**/*.test.ts")
-npm run build  # Biên dịch mã nguồn giao diện tĩnh ra dist/ (vite build)
+npm run build  # Build bản tĩnh frontend + PWA service worker vào dist/ (vite build)
 npm start      # Chạy máy chủ production (NODE_ENV=production tsx server.ts)
 ```
 
-## Bảo Mật và Mật Mã Học
-
-Toàn bộ quá trình dẫn xuất khóa, mã hóa và giải mã chạy tại máy khách bằng Web Crypto (`crypto.subtle`) và `@noble/curves`:
-
-- **Mật mã Chế độ Chuẩn**: Triển khai SPAKE2 (PAKE v2 trên đường cong NIST P-256 cho trao đổi khóa giữa hai máy; `siec` cho xác thực phòng trên relay), dẫn xuất khóa HKDF-SHA-256 theo RFC 5869 kèm thẻ xác nhận hai chiều (`confirmationA`, `confirmationB`), mã hóa AES-256-GCM với IV 12-byte và kiểm tra tổng băm XXH64.
-- **Mật mã Chế độ Nâng cao**: Thực hiện trao đổi ECDH tạm thời (NIST P-256) kết hợp với Codephrase qua HKDF-SHA-256 (`confirmSender`, `confirmReceiver`), mã hóa từng Chunk và thông điệp điều khiển bằng AES-256-GCM với IV ngẫu nhiên 12-byte, đồng thời xác thực mã băm SHA-256 cho từng Chunk và toàn bộ tệp sau khi ghép.
-- **Chống SSRF trên Máy Chủ Cầu Nối** (`server/bridge-allowlist.ts`): Điểm cuối `/ws` chỉ phân giải đích dựa trên chỉ số relay nguyên đã cấu hình và danh sách cổng cho phép (`9009–9017`). Các địa chỉ loopback, dải mạng riêng RFC 1918, CGNAT (`100.64.0.0/10`), dải IPv6 link-local/ULA và địa chỉ metadata đám mây (`169.254.169.254`) đều bị từ chối.
-- **Chống leo thư mục** (`src/protocol/enhanced/manifest.ts`): Hàm `sanitizeRelativePath` chuẩn hóa dấu phân cách thư mục và loại bỏ `..`, đường dẫn tuyệt đối, ký tự ổ đĩa Windows cũng như ký tự điều khiển ASCII.
-
-## Mục Tiêu Triển Khai
-
-| Nền tảng | Lệnh / Thư mục | Chi tiết triển khai |
+| Nền tảng | Vị trí / Lệnh thực thi | Chi tiết |
 | :--- | :--- | :--- |
-| **Web PWA** | `npm run build` | Bản build tĩnh tạo bởi Vite và `vite-plugin-pwa` (lưu đệm Workbox), được phục vụ qua `server.ts`. |
-| **Android APK (Capacitor)** | `npx cap sync android` | Đóng gói giao diện trong Capacitor WebView và transport TCP native để kết nối trực tiếp tới Croc Relay công cộng. Hồ sơ Public không cần Bridge Server CrocFlow; Web/PWA và Desktop vẫn dùng Bridge Server. |
-| **Desktop (Electron)** | `packaging/desktop/` | Đóng gói `server.ts` thành `server.mjs` (`npm run bundle:server`) cùng với `dist/`, chạy Máy Chủ Cầu Nối tích hợp trên loopback. Các mục tiêu đóng gói: `dist:win`, `dist:mac`, `dist:linux`. |
-| **CI/CD** | `.github/workflows/build-releases.yml` | Tự động chạy `npm run lint`, bộ kiểm thử, `npm run build`, đóng gói Android debug APK bằng Capacitor và build ứng dụng Electron Desktop. |
+| **Web PWA** | `npm run build && npm start` | Bản đóng gói Vite + `vite-plugin-pwa` (Workbox) do `server.ts` phục vụ. |
+| **Desktop (Electron)** | `packaging/desktop/` (`npm run bundle:server`, `npm start`, `dist:win`, `dist:mac`, `dist:linux`) | Đóng gói `server.ts` thành `server.mjs` qua `esbuild` cùng `dist/`, chạy Bridge Server cục bộ trên loopback. |
+| **Android APK (Capacitor)** | `capacitor.config.ts`, `scripts/prepare-android-native.mjs`, `native/android/CrocDirectTcpBridge.java` | Chạy `npm run build`, khởi tạo Capacitor (`npx cap add android`), chạy `node scripts/prepare-android-native.mjs` để gắn `CrocDirectTcpBridge` vào `MainActivity.java`, sau đó chạy `npx cap sync android`. |
+| **CI/CD** | `.github/workflows/build-releases.yml` | Tự động chạy `npm run lint`, kiểm thử, `npm run build`, đóng gói Android debug APK bằng Capacitor và build Electron (Windows, macOS, Linux). |
 
-## Danh Mục Tài Liệu
+## Cấu Trúc Dự Án & Tài Liệu Kiến Trúc
 
-| Tài liệu | Nội dung |
-| :--- | :--- |
-| [Kiến Trúc Hệ Thống (VI)](docs/ARCHITECTURE_VI.md) / [(EN)](docs/ARCHITECTURE_EN.md) | Ranh giới module, luồng dữ liệu và máy trạng thái |
-| [Cẩm Nang Mạng Máy Tính (VI)](docs/NETWORKING_GUIDE_VI.md) / [(EN)](docs/NETWORKING_GUIDE_EN.md) | Xuyên NAT, cầu nối WebSocket sang TCP, PAKE và Failover |
-| [Hướng Dẫn Cài Đặt & Triển Khai (VI)](docs/SETUP_AND_DEPLOY_VI.md) / [(EN)](docs/SETUP_AND_DEPLOY_EN.md) | Môi trường phát triển cục bộ, đóng gói Android APK và kiểm thử `croc` CLI |
-| [Hướng Dẫn Trình Diễn Trực Tiếp (VI)](docs/DEMO_GUIDE_VI.md) / [(EN)](docs/DEMO_GUIDE_EN.md) | Kịch bản trình diễn 5 phút và các tình huống kiểm chứng |
-| [Tài Liệu Thuyết Trình & Học Tập Dual-Relay (VI)](docs/DUAL_RELAY_PRESENTATION_VI.md) | Phân tích chuyên sâu kiến trúc Dual-Relay, phân tích lỗi thực tế, kịch bản demo và Q&A |
-| [Kịch Bản Demo Giảng Viên (VI)](docs/LECTURER_DEMO_SCRIPT_VI.md) | Kịch bản trình bày trực tiếp trên lớp |
-| [Thuật Ngữ Dự Án](GLOSSARY.md) | Bảng thuật ngữ chuẩn hóa song ngữ Anh - Việt |
+```text
+├── server.ts                  # Máy chủ Express + WebSocket hợp nhất (/ws, /ws-dual, /api/*, /healthz)
+├── server/
+│   ├── bridge-allowlist.ts    # Bộ lọc chống SSRF, allowlist host/port và đọc cấu hình env
+│   └── local-dual-relay.ts    # LocalDualRelayNode trong bộ nhớ phục vụ /ws-dual
+├── src/
+│   ├── protocol/croc/         # Client tương thích Croc v11, Web Worker, SPAKE2, XXH64, DEFLATE
+│   ├── protocol/enhanced/     # Enhanced client, DualRelayScheduler, FolderManifest, IndexedDB ResumeCache
+│   ├── components/            # Giao diện React 19 (Gửi, Nhận, Relay, Lịch sử/Nhóm, Tài liệu, Bảng Soi)
+│   ├── hooks/                 # Nhận diện trạng thái cài đặt PWA
+│   └── lib/                   # Đa ngôn ngữ (EN/VI), tính chỉ số, đóng gói ZIP, mật mã nhóm HKDF, quản lý relay
+├── packaging/desktop/         # Vỏ Electron và script đóng gói server bằng esbuild
+├── native/android/            # CrocDirectTcpBridge.java cho kết nối TCP trực tiếp trên Android
+├── scripts/                   # Script sinh bộ icon đa nền tảng và tích hợp native Android
+├── public/                    # Bộ icon SVG/PNG và tài nguyên PWA
+├── GLOSSARY.md                # Bảng thuật ngữ chuẩn hóa song ngữ Anh - Việt
+└── docs/adr/                  # Hồ sơ quyết định kiến trúc (ADR 0001–0005)
+```
 
-Hồ sơ quyết định kiến trúc (ADR):
+Tài liệu thuật ngữ và quyết định kiến trúc (ADR):
 
+- [Bảng Thuật Ngữ Dự Án (GLOSSARY.md)](GLOSSARY.md)
 - [ADR 0001: Chọn React + TypeScript hợp nhất thay cho Fyne](docs/adr/0001-unified-react-ts-codebase-over-fyne.md)
 - [ADR 0002: Tách biệt Chế Độ Chuẩn và Chế Độ Nâng Cao](docs/adr/0002-dual-mode-interop-and-enhanced-protocol.md)
 - [ADR 0003: Máy Chủ Cầu Nối Node.js hợp nhất và Phòng Lab 2 Relay cục bộ](docs/adr/0003-embedded-bridge-and-local-dual-relay.md)

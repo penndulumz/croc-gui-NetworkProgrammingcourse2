@@ -22,13 +22,13 @@ export function RelayProfileBanner({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-50 px-3.5 py-2 text-xs border border-zinc-200/70 dark:bg-zinc-900/60 dark:border-zinc-800/70">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] px-3.5 py-2 text-xs">
         <div className="flex items-center gap-2">
-          <span className="text-zinc-500 dark:text-zinc-400">{t.relayProfile.activeLabel}</span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100">
+          <span className="text-[var(--cf-text-muted)]">{t.relayProfile.activeLabel}</span>
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--cf-text)]">
             <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                isLocalProfile ? "bg-emerald-400 animate-pulse" : "bg-emerald-500"
+              className={`h-2 w-2 rounded-full ${
+                isLocalProfile ? "bg-[var(--cf-info)]" : "bg-[var(--cf-success)]"
               }`}
               aria-hidden="true"
             />
@@ -40,8 +40,10 @@ export function RelayProfileBanner({
             type="button"
             disabled={busy}
             onClick={() => onChangeRelayProfile(isLocalProfile ? "public" : "local-lab")}
-            title={isLocalProfile ? t.relayProfile.switchToPublicTitle : t.relayProfile.switchToLocalTitle}
-            className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium underline-offset-2 hover:underline disabled:opacity-50 transition-colors"
+            title={
+              isLocalProfile ? t.relayProfile.switchToPublicTitle : t.relayProfile.switchToLocalTitle
+            }
+            className="min-h-[32px] rounded-lg px-2.5 text-xs font-semibold text-[var(--cf-primary)] transition-colors hover:bg-[var(--cf-surface)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {t.relayProfile.switchBtn}
           </button>
@@ -49,12 +51,17 @@ export function RelayProfileBanner({
       </div>
 
       {mode === "standard" && isLocalProfile && (
-        <div className="mb-4 rounded-xl border border-amber-500/20 bg-amber-50/5 p-3.5 text-xs text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/5 dark:text-amber-200">
-          <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+        <div className="mb-4 rounded-xl border border-[var(--cf-warning)]/35 bg-[var(--cf-warning-soft)] p-3.5 text-xs text-[var(--cf-text)]">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--cf-warning)]"
+              aria-hidden="true"
+            />
             <div>
-              <p className="font-semibold">{t.relayProfile.standardLocalNoticeTitle}</p>
-              <p className="mt-1 leading-relaxed text-amber-800 dark:text-amber-300">
+              <p className="font-semibold text-[var(--cf-warning)]">
+                {t.relayProfile.standardLocalNoticeTitle}
+              </p>
+              <p className="mt-1 leading-relaxed text-[var(--cf-text)]">
                 {t.relayProfile.standardLocalNoticeBody}
               </p>
             </div>

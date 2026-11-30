@@ -1,2 +1,0 @@
-update to croc v10.3.1
-update to fyne v2.7.1

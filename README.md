@@ -2,53 +2,69 @@
 
 [English](README.md) | [Tiếng Việt](README_VI.md)
 
-CrocFlow is a cross-platform, end-to-end encrypted file, folder, and text transfer application implemented in TypeScript and React. It provides a wire-compatible implementation of the Croc v11 protocol for interoperability with the official Go `croc` CLI and `getcroc.com`, alongside an Enhanced Mode with Folder Manifests, per-chunk SHA-256 Resume Cache in IndexedDB, and Dual-Relay Transfer with symmetric Failover.
+CrocFlow is a cross-platform, end-to-end encrypted file, folder, and text transfer application built with React 19, TypeScript, and Node.js. It implements a wire-compatible Croc v11 client for interoperability with the official Go `croc` CLI and `getcroc.com`, alongside an Enhanced Mode featuring SPAKE2 P-256 key agreement, Dual-Relay chunk pipelining with symmetric failover, and SHA-256 IndexedDB delta resume.
 
-## Transfer Modes
+## Engineering Highlights
+
+- **Croc v11 Wire Compatibility in TypeScript**: Implements the 8-byte `"croc"` (`0x63726f63`) length-prefixed frame codec (`MAX_FRAME_SIZE = 64 MiB`), `32 KiB` chunk streaming, raw `DEFLATE` (`deflate-raw`) compression, small-file bundling, and `XXH64` verification to interoperate directly with the Go `croc` v11 CLI.
+- **Client-Side SPAKE2 (NIST P-256) + AES-256-GCM**: Executes `pake/v3`-compatible SPAKE2 (`"p256"`, purpose `"peer-transfer"`) off the UI thread in Web Workers (`src/protocol/croc/engine-worker.ts`) and Web Crypto, deriving keys via RFC 5869 HKDF-SHA-256 (`derivePeerKeys` with mutual `confirmationA`/`confirmationB` tags) and encrypting every frame with AES-256-GCM and a fresh 12-byte random IV.
+- **Dual-Relay Windowed Pipelining & Symmetric Failover**: `DualRelayScheduler` stripes even chunks (`0, 2, 4…`) across Relay Alpha and odd chunks (`1, 3, 5…`) across Relay Beta with bounded pipelining (`MAX_IN_FLIGHT_PER_LANE = 4`, `chunkDelayMs = 0`), capability negotiation (`dualRelayAccepted`), idempotent receiver-first PAKE retries, and symmetric `triggerAlphaFailover()` / `triggerBetaFailover()` rerouting on disconnect, `lane-down`, or stall detection.
+- **SHA-256 IndexedDB Delta Resume**: `buildFolderManifest` hashes chunks (`64 KiB` default; `16 KB` / `64 KB` / `256 KB` selectable) and complete files with SHA-256, persisting verified chunks in IndexedDB (`crocflow-resume-db`) so `computeResumePlan` skips previously verified data across reconnects.
+- **SSRF-Hardened WebSocket-to-TCP Bridge**: `server.ts` and `server/bridge-allowlist.ts` proxy browser WebSocket frames (`/ws`) to allowlisted Croc TCP relays by integer index only, blocking private, loopback, CGNAT, link-local, and cloud-metadata addresses while hosting an in-memory `LocalDualRelayNode` on `/ws-dual`.
+- **Single-Codebase Multi-Platform Packaging**: Builds as an installable Vite PWA, an Electron desktop app (`packaging/desktop/`) with an esbuild-bundled embedded bridge server, and a Capacitor Android APK (`native/android/CrocDirectTcpBridge.java`) that opens direct native TCP sockets to public Croc relays.
+
+## Protocol Modes
 
 | Capability | Standard Mode (Croc v11) | Enhanced Mode (CrocFlow) |
 | :--- | :--- | :--- |
 | Peer compatibility | Official `croc` v11 CLI and `getcroc.com` | CrocFlow-to-CrocFlow peers |
-| Key exchange | PAKE v2 (SPAKE2 on NIST P-256) + HKDF-SHA-256 | Ephemeral ECDH (NIST P-256) bound with Codephrase via HKDF-SHA-256 |
-| Payload encryption | AES-256-GCM (12-byte IV), raw DEFLATE compression | AES-256-GCM (12-byte random IV per message) |
-| Integrity verification | XXH64 file digest | Per-chunk SHA-256 and whole-file SHA-256 |
-| Folder and resume support | Croc v11 bundle framing | Folder Manifest with path sanitization and IndexedDB Resume Cache |
-| Relay routing | Single Relay Node selected by Codephrase | Single or Dual-Relay Transfer (even Chunks on Relay Alpha, odd Chunks on Relay Beta) with Failover |
-| Inspection | Protocol Inspector (handshake and transfer progress) | Protocol Inspector (handshake, per-lane Chunk matrix, measured RTT, Failover state) |
+| Peer key exchange | SPAKE2 (NIST P-256) + HKDF-SHA-256 (`confirmationA` / `confirmationB`) | SPAKE2 (NIST P-256) + HKDF-SHA-256 (`confirmationA` / `confirmationB`) |
+| Payload encryption | AES-256-GCM (12-byte random IV), raw `DEFLATE` | AES-256-GCM (12-byte random IV per message) |
+| Chunking & integrity | `32 KiB` chunks, `XXH64` file digest, small-file bundling | `64 KiB` default (`16 KB` / `64 KB` / `256 KB`), per-chunk & file `SHA-256` |
+| Folder & resume | Croc v11 bundle framing | Hierarchical `FolderManifest` + IndexedDB `ResumeCache` (`crocflow-resume-db`) |
+| Relay routing | Single Relay Node selected via `SHA-256(secret) % N` | Single or Dual-Relay (`alphaIdx`, `(alphaIdx + 1) % N` or `/ws-dual`) + symmetric failover |
+| Diagnostics | Protocol Inspector (handshake, transfer progress) | Protocol Inspector (PAKE milestones, Alpha/Beta chunk counters, measured RTT, failover state) |
 
-## Architecture
+## System Architecture
 
 ```text
-+-------------------------------------------------------------------------+
-|                CrocFlow Client (React 19 + TypeScript)                  |
-|  Standard Mode: src/protocol/croc/*                                     |
-|  Enhanced Mode: src/protocol/enhanced/* (Folder Manifest, Resume Cache) |
-+--------------------+---------------------------------+------------------+
-                     | WebSocket /ws                   | WebSocket /ws-dual
-                     v                                 v
-+-------------------------------------------------------------------------+
-|                    Node.js Bridge Server (server.ts)                    |
-|  /ws                  Allowlisted WebSocket-to-TCP bridge (SSRF guard)  |
-|  /ws-dual             In-process Local Dual-Relay Lab (Alpha & Beta)    |
-|  /api/relays/status   Public relay list and local Alpha/Beta counters   |
-|  /api/relays/ping     TCP RTT probe (public) & local probe (alpha/beta) |
-|  /api/runtime-config  JSON runtime config for native shells             |
-|  /healthz             Plain-text health check                           |
-+--------------------+----------------------------------------------------+
-                     | Raw TCP (ports 9009-9017)
-                     v
-+-------------------------------------------------------------------------+
-|        Public Croc Relays (1.getcroc.com .. 4.getcroc.com)              |
-|        Wire-compatible with official Go croc CLI & getcroc.com          |
-+-------------------------------------------------------------------------+
++-----------------------------------------------------------------------------+
+|                    CrocFlow Client (React 19 + TypeScript)                  |
+|  Standard Mode: src/protocol/croc/* (Web Worker engine-worker.ts)           |
+|  Enhanced Mode: src/protocol/enhanced/* (DualRelayScheduler, ResumeCache)   |
++-------------------+-----------------------------------+---------------------+
+                    | WebSocket /ws                     | WebSocket /ws-dual
+                    v                                   v
++-----------------------------------------------------------------------------+
+|                    Node.js Bridge Server (server.ts)                        |
+|  /ws                  Allowlisted WS-to-TCP bridge (server/bridge-allowlist)|
+|  /ws-dual             In-memory LocalDualRelayNode (Alpha & Beta rooms)     |
+|  /api/relays/status   Configured public relays + Alpha/Beta node counters   |
+|  /api/relays/ping     TCP RTT probe (public) & loop probe (alpha/beta)      |
+|  /api/runtime-config  JSON runtime configuration (+ /config.js)             |
+|  /healthz             Plain-text health check                               |
++-------------------+---------------------------------------------------------+
+                    | Raw TCP (ports 9009-9017)
+                    ^
+                    |  (Android APK bypasses /ws via CrocDirectTcpBridge.java)
+                    v
++-----------------------------------------------------------------------------+
+|            Public Croc Relays (1.getcroc.com .. 4.getcroc.com)              |
+|            Wire-compatible with official Go croc CLI & getcroc.com          |
++-----------------------------------------------------------------------------+
 ```
 
-Both transfer modes follow the active Relay Profile. The Capacitor Android APK has an isolated native TCP transport for the public profile; Web/PWA and Electron Desktop retain the Bridge Server architecture shown above.
+- **Public Croc Relays**: Web/PWA and Electron Desktop connect through `/ws` on the Bridge Server; the Android APK uses `CrocDirectTcpBridge.java` to open raw TCP connections directly to `1.getcroc.com`–`4.getcroc.com` on ports `9009–9017`. In Enhanced Mode, Dual-Relay Transfer pairs deterministic relay indices `(alphaIndex, (alphaIndex + 1) % N)` (collapsing to single-lane Alpha if fewer than two relays are configured).
+- **Local Dual-Relay Lab**: Routes Enhanced Mode over `/ws-dual` into isolated in-memory `alpha` and `beta` rooms in `LocalDualRelayNode` (`server/local-dual-relay.ts`) for deterministic dual-lane and failover execution on offline or restricted networks.
 
-- **Public Croc Relays**: Web/PWA and Desktop connect through `/ws` on the Bridge Server; the Android APK connects directly to `1.getcroc.com`–`4.getcroc.com`. Both use TCP ports `9009–9017`. In Enhanced Mode, Dual-Relay Transfer pairs deterministic relay indices `(alphaIdx, (alphaIdx + 1) % N)` via `connectRelay` and length-prefixed framing.
-- **Local Dual-Relay Lab**: Routes Enhanced Mode over `/ws-dual` into isolated in-memory rooms (`alpha` and `beta`) hosted by `LocalDualRelayNode` (`server/local-dual-relay.ts`) for deterministic Dual-Relay Transfer and Failover testing on restricted or offline LANs.
+## Security Model
 
-## Setup, Build, and Test
+- **Zero-Knowledge Relay & Peer Key Agreement**: The Codephrase never leaves the client. Both Standard and Enhanced peer handshakes derive an ephemeral shared secret via SPAKE2 on NIST P-256 (`purpose = "peer-transfer"`), bind transcript context and a 32-byte random salt via RFC 5869 HKDF-SHA-256 (`croc/spake2/channel/v2`), verify mutual HMAC-SHA-256 confirmation tags (`confirmationA`, `confirmationB`), and encrypt traffic with AES-256-GCM. Standard relay room authorization uses Croc's `siec` PAKE + `PBKDF2-SHA-256`; Enhanced Mode derives hashed room IDs (`cf-<sha256>`).
+- **Bridge Server SSRF Defense (`server/bridge-allowlist.ts`)**: `/ws` and `/api/relays/ping` accept only configured integer relay indices and allowlisted ports (`9009–9017`, defaulting to `1.getcroc.com`–`4.getcroc.com`). `isPrivateOrLoopbackHost()` rejects `localhost`, `.local`, `.internal`, `127.0.0.0/8`, RFC 1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), CGNAT (`100.64.0.0/10`), link-local/cloud metadata (`169.254.0.0/16`), and IPv6 ULA/link-local (`fc00::/7`, `fe80::/10`). CORS on `/healthz` and `/api/*` is restricted to Capacitor WebView origins.
+- **Path Traversal Defense (`src/protocol/enhanced/manifest.ts`)**: `sanitizeRelativePath()` normalizes separators and rejects `..` segments, leading `/`, Windows drive prefixes (`C:`), and ASCII control characters (CWE-22).
+- **Monthly Rotating Group Passphrases (`src/lib/group-passphrase.ts`)**: `deriveMonthlyGroupCode()` uses Web Crypto HKDF-SHA-256 with UTC calendar salt `crocflow-group-v1:YYYY-MM` and info `"monthly-rotating-codephrase"` to derive deterministic 3-word EFF codephrases plus a 4-byte hex verification fingerprint.
+
+## Cross-Platform Targets & Quick Start
 
 Prerequisites: Node.js 20 LTS or 22 LTS and npm.
 
@@ -59,49 +75,46 @@ npm install
 npm run dev
 ```
 
-`npm run dev` runs `tsx server.ts`, listening on `0.0.0.0:3000` with Vite middleware. Open `http://localhost:3000` locally or `http://<lan-ip>:3000` from another device on the same LAN.
-
-Verification and production commands from `package.json`:
+`npm run dev` starts `tsx server.ts` on `0.0.0.0:3000` with Vite dev middleware (`http://localhost:3000` locally or `http://<lan-ip>:3000` on LAN).
 
 ```bash
 npm run lint   # TypeScript type check (tsc --noEmit)
-npm test       # Unit and integration tests (tsx --test "src/**/*.test.ts" "server/**/*.test.ts")
-npm run build  # Build static frontend bundle into dist/ (vite build)
+npm test       # Unit and integration suite (tsx --test "src/**/*.test.ts" "server/**/*.test.ts")
+npm run build  # Build production frontend + PWA service worker into dist/ (vite build)
 npm start      # Run production server (NODE_ENV=production tsx server.ts)
 ```
 
-## Security and Cryptography
-
-All key derivation, encryption, and decryption execute on the client using Web Crypto (`crypto.subtle`) and `@noble/curves`:
-
-- **Standard Mode cryptography**: Implements SPAKE2 (PAKE v2 over NIST P-256 for peer key agreement; `siec` for relay room authorization), RFC 5869 HKDF-SHA-256 key derivation with bidirectional confirmation tags (`confirmationA`, `confirmationB`), AES-256-GCM with 12-byte IVs, and XXH64 checksums.
-- **Enhanced Mode cryptography**: Performs ephemeral ECDH (NIST P-256) combined with the Codephrase through HKDF-SHA-256 (`confirmSender`, `confirmReceiver`), encrypts each Chunk and control message with AES-256-GCM using a 12-byte random IV, and verifies SHA-256 digests per Chunk and per reassembled file.
-- **Bridge Server SSRF defense** (`server/bridge-allowlist.ts`): `/ws` resolves targets strictly by configured integer relay index and allowlisted ports (`9009–9017`). Loopback addresses, RFC 1918 private subnets, CGNAT (`100.64.0.0/10`), IPv6 link-local/ULA ranges, and cloud metadata endpoints (`169.254.169.254`) are rejected.
-- **Path traversal defense** (`src/protocol/enhanced/manifest.ts`): `sanitizeRelativePath` normalizes directory separators and rejects `..`, absolute paths, Windows drive letters, and ASCII control characters.
-
-## Deployment Targets
-
-| Target | Build / Entry | Notes |
+| Target | Location / Commands | Details |
 | :--- | :--- | :--- |
-| **Web PWA** | `npm run build` | Static bundle built with Vite and `vite-plugin-pwa` (Workbox caching), served by `server.ts`. |
-| **Android APK (Capacitor)** | `npx cap sync android` | Wraps the static UI in a Capacitor WebView and includes a native TCP transport for direct connections to official public Croc relays. No CrocFlow Bridge Server is required for the Public Croc Relays profile. Web/PWA and Desktop retain the Bridge Server. |
-| **Desktop (Electron)** | `packaging/desktop/` | Bundles `server.ts` into `server.mjs` (`npm run bundle:server`) together with `dist/`, running an embedded Bridge Server on loopback. Package targets: `dist:win`, `dist:mac`, `dist:linux`. |
-| **CI/CD** | `.github/workflows/build-releases.yml` | Runs `npm run lint`, unit/integration tests, `npm run build`, Capacitor Android debug APK assembly, and Electron desktop builds. |
+| **Web PWA** | `npm run build && npm start` | Vite + `vite-plugin-pwa` Workbox bundle served by `server.ts`. |
+| **Desktop (Electron)** | `packaging/desktop/` (`npm run bundle:server`, `npm start`, `dist:win`, `dist:mac`, `dist:linux`) | Bundles `server.ts` into `server.mjs` via `esbuild` alongside `dist/` and runs an embedded loopback Bridge Server. |
+| **Android APK (Capacitor)** | `capacitor.config.ts`, `scripts/prepare-android-native.mjs`, `native/android/CrocDirectTcpBridge.java` | Run `npm run build`, initialize Capacitor (`npx cap add android`), run `node scripts/prepare-android-native.mjs` to inject `CrocDirectTcpBridge` into `MainActivity.java`, then `npx cap sync android`. |
+| **CI/CD** | `.github/workflows/build-releases.yml` | Runs `npm run lint`, tests, `npm run build`, Capacitor debug APK assembly, and Electron builds (Windows, macOS, Linux). |
 
-## Documentation
+## Project Layout & ADRs
 
-| Document | Description |
-| :--- | :--- |
-| [Architecture (EN)](docs/ARCHITECTURE_EN.md) / [(VI)](docs/ARCHITECTURE_VI.md) | Module boundaries, data flows, and state machines |
-| [Networking Guide (EN)](docs/NETWORKING_GUIDE_EN.md) / [(VI)](docs/NETWORKING_GUIDE_VI.md) | NAT traversal, WebSocket vs. TCP bridging, PAKE, and Failover |
-| [Setup and Deployment (EN)](docs/SETUP_AND_DEPLOY_EN.md) / [(VI)](docs/SETUP_AND_DEPLOY_VI.md) | Local development, Android APK setup, and `croc` CLI testing |
-| [Live Demo Guide (EN)](docs/DEMO_GUIDE_EN.md) / [(VI)](docs/DEMO_GUIDE_VI.md) | 5-minute evaluation walkthrough and verification scenarios |
-| [Dual-Relay Presentation & Study Guide (VI)](docs/DUAL_RELAY_PRESENTATION_VI.md) | Technical deep dive, bug analyses, demo script, and Q&A guide |
-| [Lecturer Demo Script (VI)](docs/LECTURER_DEMO_SCRIPT_VI.md) | Structured classroom presentation script |
-| [Domain Glossary](GLOSSARY.md) | Canonical EN/VI terminology and concept boundaries |
+```text
+├── server.ts                  # Unified Express + WebSocket server (/ws, /ws-dual, /api/*, /healthz)
+├── server/
+│   ├── bridge-allowlist.ts    # SSRF guard, host/port allowlists, env config parsing
+│   └── local-dual-relay.ts    # In-memory LocalDualRelayNode for /ws-dual
+├── src/
+│   ├── protocol/croc/         # Wire-compatible Croc v11 client, Web Worker, SPAKE2, XXH64, DEFLATE
+│   ├── protocol/enhanced/     # Enhanced client, DualRelayScheduler, FolderManifest, IndexedDB ResumeCache
+│   ├── components/            # React 19 UI views (Send, Receive, Relays, History/Group, Learn, Inspector)
+│   ├── hooks/                 # PWA installation state detection
+│   └── lib/                   # i18n (EN/VI), metrics, ZIP builder, HKDF group passphrases, relay manager
+├── packaging/desktop/         # Electron wrapper & esbuild server bundler
+├── native/android/            # CrocDirectTcpBridge.java for direct mobile TCP sockets
+├── scripts/                   # Asset icon generator and Capacitor native bridge injector
+├── public/                    # SVG/PNG app icons and PWA assets
+├── GLOSSARY.md                # Canonical EN/VI domain vocabulary
+└── docs/adr/                  # Architecture Decision Records (0001–0005)
+```
 
-Architecture Decision Records:
+Architecture Decision Records and Domain Reference:
 
+- [Domain Glossary](GLOSSARY.md)
 - [ADR 0001: Unified React + TypeScript Codebase over Fyne](docs/adr/0001-unified-react-ts-codebase-over-fyne.md)
 - [ADR 0002: Separate Standard Mode from Enhanced Mode](docs/adr/0002-dual-mode-interop-and-enhanced-protocol.md)
 - [ADR 0003: Unified Node.js Bridge Server and Local Dual-Relay Lab](docs/adr/0003-embedded-bridge-and-local-dual-relay.md)

@@ -44,6 +44,50 @@ export interface Translations {
     switchLang: string;
     installed: string;
     installApp: string;
+    skipToMain: string;
+    mainNavAria: string;
+    mobileNavAria: string;
+    homeAria: string;
+    switchToDark: string;
+    switchToLight: string;
+    bridgeAndroidDirect: string;
+    bridgeConnecting: string;
+    bridgeLocal: string;
+    bridgeDisconnected: string;
+    relayStatusPill: string;
+    relayManageHint: string;
+    relayLocalLabel: string;
+    relayPublicLabel: string;
+    stalled: string;
+    clipboardError: string;
+  };
+  pwa: {
+    installedStatus: string;
+    installAria: string;
+    installCompactBtn: string;
+    installFullBtn: string;
+    modalAria: string;
+    modalTitle: string;
+    modalSubtitle: string;
+    closeModalAria: string;
+    iosStep1Prefix: string;
+    iosStep1Strong: string;
+    iosStep1Suffix: string;
+    iosStep2Prefix: string;
+    iosStep2Strong: string;
+    iosStep3Prefix: string;
+    iosStep3Strong: string;
+    iosStep3Suffix: string;
+    androidStepLabel: string;
+    androidStepBody: string;
+    androidStepStrong: string;
+    desktopStepLabel: string;
+    desktopStepBody: string;
+    desktopStepStrong: string;
+    localTipLabel: string;
+    localTipBody: string;
+    understoodBtn: string;
+    offlineBanner: string;
   };
   nav: {
     send: string;
@@ -64,6 +108,7 @@ export interface Translations {
     protocolInspector: string;
     hideInspector: string;
     showInspector: string;
+    mobileInspectorToggle: string;
   };
   send: {
     title: string;
@@ -105,6 +150,38 @@ export interface Translations {
     cliCommandHint: string;
     sendSuccess: string;
     sendError: string;
+    payloadFiles: string;
+    payloadText: string;
+    payloadTextTitle: string;
+    dualRelayOption: string;
+    fastestRelayOption: string;
+    chunk16k: string;
+    chunk64k: string;
+    chunk256k: string;
+    textFieldLabel: string;
+    textFieldPlaceholder: string;
+    textFieldHint: string;
+    dropTitle: string;
+    dropSubtitle: string;
+    removeFileAriaPrefix: string;
+    peerSelectPlaceholder: string;
+    clearPeerTitle: string;
+    qrBtn: string;
+    copyCliPrefix: string;
+    copyLinkBtn: string;
+    closeModalAria: string;
+    transferring: string;
+    cancelledStatus: string;
+    invalidCodeError: string;
+    noFilesStandardError: string;
+    noTextError: string;
+    textLimitError: string;
+    noFilesEnhancedError: string;
+    standardSuccess: string;
+    textHistoryName: string;
+    perFileProgress: string;
+    doneCount: string;
+    moreFilesSuffix: string;
   };
   receive: {
     title: string;
@@ -132,6 +209,31 @@ export interface Translations {
     bytesCached: string;
     noCachedData: string;
     previewText: string;
+    codeInputLabel: string;
+    dualRelayOption: string;
+    receivingStatus: string;
+    cancelledStatus: string;
+    invalidCodeError: string;
+    confirmTextOffer: string;
+    confirmFilesOffer: string;
+    filesUnit: string;
+    resumeMatchesPrefix: string;
+    chunksAvailable: string;
+    saveFileBtn: string;
+    saveAllFilesBtn: string;
+    savedToFolderPrefix: string;
+    savedToFolderSuffix: string;
+    decryptedTextLabel: string;
+    verifiedFilesHeading: string;
+    originalFolderPrefix: string;
+    resumeRefreshAria: string;
+    cachedChunksLabel: string;
+    cachedSizeLabel: string;
+    cachedSessionsLabel: string;
+    textSuccess: string;
+    standardFilesPrefix: string;
+    enhancedFilesPrefix: string;
+    skippedChunksSuffix: string;
   };
   relays: {
     title: string;
@@ -168,6 +270,23 @@ export interface Translations {
     bridgeOriginTesting: string;
     bridgeOriginTestOk: string;
     bridgeOriginTestFail: string;
+    androidDirectBanner: string;
+    androidLocalLabDisabled: string;
+    alphaCardTitle: string;
+    betaCardTitle: string;
+    activeRooms: string;
+    chunks: string;
+    colNode: string;
+    colAddress: string;
+    colLatency: string;
+    defaultTag: string;
+    pingError: string;
+    localAlphaName: string;
+    localBetaName: string;
+    publicPrimaryName: string;
+    publicNodePrefix: string;
+    selfHostedTitle: string;
+    selfHostedDesc: string;
   };
   history: {
     title: string;
@@ -196,6 +315,39 @@ export interface Translations {
     searchPlaceholder: string;
     clearHistoryBtn: string;
     noHistoryYet: string;
+    currentAliasLabel: string;
+    groupSecretPlaceholder: string;
+    groupValidationError: string;
+    groupEmpty: string;
+    groupRotatesLabel: string;
+    groupFingerprintLabel: string;
+    groupDeriving: string;
+    searchPeersPlaceholder: string;
+    searchPeersAria: string;
+    editPeerTitle: string;
+    addPeerTitle: string;
+    profileSelectAria: string;
+    profileDefaultOption: string;
+    profilePublicOption: string;
+    profileLocalOption: string;
+    quickSendBtn: string;
+    lastSeenPrefix: string;
+    noPeersMatch: string;
+    noPeersYet: string;
+    peerAliasError: string;
+    peerUpdatedPrefix: string;
+    peerSavedPrefix: string;
+    searchHistoryAria: string;
+    colDirectionPayload: string;
+    colProtocolVerify: string;
+    colTimestamp: string;
+    modeDualRelay: string;
+    modeManifest: string;
+    failoverTriggeredTag: string;
+    resumedChunksTag: string;
+    freshTransferTag: string;
+    badgeLocalLab: string;
+    badgePublic: string;
   };
   inspector: {
     title: string;
@@ -211,6 +363,40 @@ export interface Translations {
     legendResumed: string;
     legendFailover: string;
     legendPending: string;
+    liveEngineHint: string;
+    statusRunning: string;
+    statusDone: string;
+    exportShortBtn: string;
+    resetAria: string;
+    sectionHandshake: string;
+    handshakeTag: string;
+    sectionChunks: string;
+    chunksEmpty: string;
+    sectionThroughput: string;
+    throughputEmpty: string;
+    sectionEvents: string;
+    eventsEmpty: string;
+    pakeSteps: {
+      room: string;
+      pake: string;
+      hkdf: string;
+      confirm: string;
+      stream: string;
+    };
+    busEvents: {
+      sendStarted: string;
+      receiveStarted: string;
+      sessionComplete: string;
+      sessionError: string;
+    };
+    chunkTitles: {
+      pending: string;
+      alpha: string;
+      beta: string;
+      verified: string;
+      resumed: string;
+      failover: string;
+    };
   };
   docs: {
     title: string;
@@ -229,6 +415,13 @@ export interface Translations {
     severAlphaBtn: string;
     demoRunning: string;
     demoSuccess: string;
+    sandboxBadge: string;
+    sandboxNote: string;
+    stopDemoBtn: string;
+    cliInteropTitle: string;
+    cliInteropBody: string;
+    pwaCardDesc: string;
+    installSectionTitle: string;
   };
   modeSelector: {
     ariaLabel: string;
@@ -277,7 +470,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
   vi: {
     common: {
       appName: "CrocFlow",
-      tagline: "Truyền tệp mã hóa đầu cuối PAKE · Đa nền tảng",
+      tagline: "Truyền tệp mã hóa đầu-cuối",
       loading: "Đang tải...",
       success: "Thành công",
       error: "Đã xảy ra lỗi",
@@ -309,40 +502,85 @@ export const DICTIONARY: Record<Locale, Translations> = {
       language: "Ngôn ngữ",
       vietnamese: "Tiếng Việt",
       english: "English",
-      switchLang: "Chuyển sang English",
+      switchLang: "Switch to English",
       installed: "Đã cài đặt",
       installApp: "Cài ứng dụng",
+      skipToMain: "Bỏ qua, tới nội dung chính",
+      mainNavAria: "Điều hướng chính",
+      mobileNavAria: "Thanh điều hướng di động",
+      homeAria: "CrocFlow — về trang Gửi",
+      switchToDark: "Chuyển sang giao diện Tối",
+      switchToLight: "Chuyển sang giao diện Sáng",
+      bridgeAndroidDirect: "Android · TCP Relay trực tiếp",
+      bridgeConnecting: "Đang kết nối bridge…",
+      bridgeLocal: "Bridge cục bộ · cổng 3000",
+      bridgeDisconnected: "Chưa kết nối bridge",
+      relayStatusPill: "Relay",
+      relayManageHint: "Bấm để xem cấu hình relay",
+      relayLocalLabel: "Local Lab",
+      relayPublicLabel: "Công cộng",
+      stalled: "Tạm nghẽn",
+      clipboardError: "Trình duyệt không cho phép sao chép tự động — hãy bôi đen và copy thủ công.",
+    },
+    pwa: {
+      installedStatus: "Đã cài đặt ứng dụng",
+      installAria: "Cài đặt ứng dụng CrocFlow",
+      installCompactBtn: "Cài App",
+      installFullBtn: "Cài ứng dụng",
+      modalAria: "Hướng dẫn cài đặt ứng dụng CrocFlow",
+      modalTitle: "Cài đặt CrocFlow lên thiết bị",
+      modalSubtitle: "Mở như ứng dụng riêng trên điện thoại hoặc máy tính, không vướng thanh địa chỉ.",
+      closeModalAria: "Đóng hộp thoại cài đặt",
+      iosStep1Prefix: "Nhấn biểu tượng",
+      iosStep1Strong: "Chia sẻ (Share)",
+      iosStep1Suffix: "ở thanh công cụ Safari.",
+      iosStep2Prefix: "Chọn",
+      iosStep2Strong: "Thêm vào Màn hình chính",
+      iosStep3Prefix: "Nhấn",
+      iosStep3Strong: "Thêm",
+      iosStep3Suffix: "để mở CrocFlow toàn màn hình.",
+      androidStepLabel: "Trên Android (Chrome):",
+      androidStepBody: "Mở menu ⋮ góc trên phải rồi chọn",
+      androidStepStrong: "Cài đặt ứng dụng / Thêm vào màn hình chính",
+      desktopStepLabel: "Trên Máy tính (Chrome / Edge):",
+      desktopStepBody: "Nhấn biểu tượng cài đặt ở cuối thanh địa chỉ rồi chọn",
+      desktopStepStrong: "Install CrocFlow",
+      localTipLabel: "Hoặc chạy bản cục bộ:",
+      localTipBody: "Xem hướng dẫn chạy server và bản di động tại tab Tìm hiểu.",
+      understoodBtn: "Đã hiểu",
+      offlineBanner: "Đang ngoại tuyến — Tài liệu, Lịch sử và Resume Cache vẫn sẵn sàng.",
     },
     nav: {
       send: "Gửi tệp & thư mục",
       sendShort: "Gửi",
-      sendSummary: "Chọn tệp, nguyên thư mục hoặc văn bản ngắn, tạo Codephrase PAKE và chia sẻ mã QR.",
+      sendSummary: "Chọn tệp, thư mục hoặc văn bản ngắn rồi chia sẻ mã nhận hoặc mã QR.",
       receive: "Nhận tệp & Resume",
       receiveShort: "Nhận",
-      receiveSummary: "Nhập Codephrase từ CrocFlow, croc CLI hoặc getcroc.com, xem trước tệp và tải từ Resume Cache.",
+      receiveSummary: "Nhập mã bí mật từ CrocFlow hoặc croc CLI để nhận tệp và tiếp tục phần dở dang.",
       relays: "Relay & Mạng",
       relaysShort: "Relay",
-      relaysSummary: "Giám sát cụm Relay công cộng của Croc, đo RTT thực tế và vận hành phòng Lab 2 Relay.",
+      relaysSummary: "Đo độ trễ Ping RTT các máy chủ Relay và theo dõi phòng Lab 2 Relay.",
       history: "Lịch sử & Nhóm",
       historyShort: "Lịch sử",
-      historySummary: "Tra cứu Transfer Session đã lưu, đặt Device Alias và quản lý Group Passphrase xoay vòng.",
-      docs: "Tải App & Tài liệu",
-      docsShort: "Tài liệu",
-      docsSummary: "Cài đặt Android APK / Desktop / PWA, chạy kịch bản Demo trực quan và xem cẩm nang kỹ thuật.",
-      protocolInspector: "Bảng soi giao thức",
+      historySummary: "Xem lịch sử truyền, đặt tên thiết bị và tạo mã nhóm đổi theo tháng.",
+      docs: "Tìm hiểu & Cài đặt",
+      docsShort: "Tìm hiểu",
+      docsSummary: "Cách CrocFlow mã hóa và truyền tệp qua mạng, giải thích dễ hiểu với mọi người.",
+      protocolInspector: "Soi giao thức",
       hideInspector: "Ẩn bảng soi",
       showInspector: "Soi giao thức",
+      mobileInspectorToggle: "Bảng soi giao thức (PAKE · Chunk · Tốc độ)",
     },
     send: {
-      title: "Gửi tệp & dữ liệu an toàn",
-      subtitle: "Mã hóa E2E PAKE v2 · Tương thích tuyệt đối croc CLI · Truyền song song 2 Relay",
+      title: "Gửi tệp & dữ liệu",
+      subtitle: "Mã hóa đầu-cuối PAKE · Dùng chung được với croc CLI · Gửi song song 2 relay",
       modeStandardTitle: "Chuẩn Croc v11",
-      modeStandardDesc: "Tương thích 100% với croc CLI & getcroc.com (PAKE P-256 + AES-GCM)",
+      modeStandardDesc: "Tương thích với croc CLI và getcroc.com (PAKE P-256 + AES-256-GCM)",
       modeEnhancedTitle: "Nâng cao CrocFlow",
       modeEnhancedDesc: "Nguyên thư mục · Chunk SHA-256 · Song song 2 Relay · Resume IndexedDB",
       fileTab: "Tệp tin",
       folderTab: "Nguyên thư mục",
-      textTab: "Văn bản an toàn",
+      textTab: "Văn bản",
       dragDropText: "Kéo thả tệp vào đây, hoặc",
       dragDropFolderText: "Kéo thả thư mục vào đây, hoặc",
       browseFiles: "Chọn tệp",
@@ -350,16 +588,16 @@ export const DICTIONARY: Record<Locale, Translations> = {
       selectedCount: "tệp đã chọn",
       totalSize: "Tổng dung lượng",
       clearFiles: "Xóa hết",
-      textPlaceholder: "Nhập tin nhắn hoặc văn bản mật cần truyền trực tiếp...",
+      textPlaceholder: "Nhập tin nhắn hoặc văn bản cần gửi...",
       textCharCount: "ký tự",
       secretPhrase: "Mã bí mật (Codephrase)",
       regeneratePhrase: "Mã mới",
-      phraseHint: "Người nhận chỉ cần nhập mã này hoặc quét QR code để bắt đầu truyền",
-      optionsTitle: "Tùy chọn nâng cao",
+      phraseHint: "Người nhận chỉ cần nhập mã này hoặc quét mã QR để bắt đầu tải",
+      optionsTitle: "Tùy chọn truyền",
       dualRelayTitle: "Truyền song song 2 Relay (Alpha + Beta)",
-      dualRelayDesc: "Chia chunk chẵn qua Relay Alpha, chunk lẻ qua Relay Beta. Tự động Failover nếu 1 relay mất mạng.",
-      fastestRelayTitle: "Tự chọn Relay nhanh nhất (Thấp Ping)",
-      fastestRelayDesc: "Tối ưu mã codephrase khớp với relay công cộng có độ trễ RTT thấp nhất.",
+      dualRelayDesc: "Chia chunk chẵn qua Relay Alpha, chunk lẻ qua Relay Beta và tự chuyển hướng nếu 1 kênh ngắt.",
+      fastestRelayTitle: "Ưu tiên Relay có Ping thấp nhất",
+      fastestRelayDesc: "Chọn mã codephrase khớp với relay công cộng có độ trễ RTT thấp nhất.",
       chunkSizeLabel: "Kích thước Chunk",
       frequentPeersTitle: "Gửi nhanh tới thiết bị quen thuộc",
       quickSendTo: "Gửi tới",
@@ -370,46 +608,103 @@ export const DICTIONARY: Record<Locale, Translations> = {
       switchRelayBtn: "Đổi Relay",
       qrTitle: "Quét mã để nhận nhanh",
       qrHint: "Mở camera điện thoại hoặc tab Nhận trên thiết bị khác để quét",
-      cliCommandHint: "Hoặc nhận từ croc CLI gốc bằng lệnh:",
-      sendSuccess: "Phiên truyền hoàn tất thành công 100%!",
+      cliCommandHint: "Hoặc nhận từ croc CLI bằng lệnh:",
+      sendSuccess: "Đã gửi xong.",
       sendError: "Lỗi trong quá trình truyền",
+      payloadFiles: "Tệp tin",
+      payloadText: "Văn bản",
+      payloadTextTitle: "Văn bản nhanh (tối đa 1 MiB)",
+      dualRelayOption: "Chế độ 2 Relay (Alpha Chẵn / Beta Lẻ)",
+      fastestRelayOption: "Ưu tiên Relay có Ping thấp nhất",
+      chunk16k: "16 KB (Dễ soi lưới)",
+      chunk64k: "64 KB (Cân bằng)",
+      chunk256k: "256 KB (Tệp lớn)",
+      textFieldLabel: "Nội dung văn bản gửi mã hóa",
+      textFieldPlaceholder: "Nhập ghi chú, cấu hình hoặc đoạn mã cần gửi…",
+      textFieldHint: "Bên nhận sẽ xem trực tiếp trên màn hình thay vì tự tải xuống.",
+      dropTitle: "Kéo thả tệp hoặc thư mục vào đây",
+      dropSubtitle: "hoặc chọn từ thiết bị của bạn",
+      removeFileAriaPrefix: "Bỏ tệp",
+      peerSelectPlaceholder: "Gửi tới bạn bè…",
+      clearPeerTitle: "Bỏ chọn thiết bị",
+      qrBtn: "Mã QR",
+      copyCliPrefix: "Lệnh CLI:",
+      copyLinkBtn: "Chép liên kết",
+      closeModalAria: "Đóng hộp thoại mã QR",
+      transferring: "Đang truyền…",
+      cancelledStatus: "Đã hủy phiên gửi.",
+      invalidCodeError: "Mã bí mật chưa hợp lệ (ít nhất 6 ký tự, chỉ gồm chữ cái, số và dấu gạch ngang).",
+      noFilesStandardError: "Hãy chọn ít nhất 1 tệp để gửi qua chuẩn Croc v11.",
+      noTextError: "Hãy nhập nội dung văn bản cần gửi.",
+      textLimitError: "Văn bản gửi nhanh vượt quá giới hạn 1 MiB.",
+      noFilesEnhancedError: "Hãy chọn ít nhất 1 tệp hoặc 1 thư mục cần gửi.",
+      standardSuccess: "Đã gửi xong qua chuẩn Croc v11 (tương thích croc CLI).",
+      textHistoryName: "Tin nhắn văn bản (Croc v11)",
+      perFileProgress: "Tiến độ từng tệp",
+      doneCount: "hoàn tất",
+      moreFilesSuffix: "tệp",
     },
     receive: {
       title: "Nhận tệp & Dữ liệu",
-      subtitle: "Nhập mã bí mật từ người gửi để bắt đầu bắt tay mật mã Zero-Knowledge",
+      subtitle: "Nhập mã bí mật từ người gửi để kết nối và nhận tệp.",
       enterCodeLabel: "Mã bí mật (Codephrase)",
       codePlaceholder: "ví dụ: 4281-croc-flow-demo",
       connectBtn: "Nhận tệp",
       connectingBusy: "Đang nhận...",
-      modeAutoDetected: "Chế độ truyền tự động nhận diện:",
+      modeAutoDetected: "Chế độ truyền:",
       offerTitle: "Yêu cầu gửi tệp đến",
       offerFilesCount: "Số lượng tệp",
       offerTotalSize: "Tổng dung lượng",
       acceptBtn: "Chấp nhận",
       rejectBtn: "Từ chối",
       downloadingTitle: "Đang tải dữ liệu...",
-      downloadSuccess: "Đã nhận và giải mã tệp thành công!",
+      downloadSuccess: "Đã nhận và kiểm tra toàn vẹn tệp.",
       downloadError: "Lỗi nhận tệp",
       downloadZipBtn: "Tải ZIP",
       saveFolderBtn: "Lưu thư mục",
       folderTreeTitle: "Cấu trúc thư mục nhận được",
       resumeCacheTitle: "Bộ nhớ đệm khôi phục (Resume Cache IndexedDB)",
-      resumeCacheSummary: "Lưu giữ các Chunk đã xác thực SHA-256 để tiếp tục truyền khi mất mạng mà không cần tải lại từ đầu.",
+      resumeCacheSummary: "Lưu các chunk đã kiểm tra SHA-256 để tiếp tục nhận khi mất mạng mà không tải lại từ đầu.",
       clearResumeCacheBtn: "Xóa đệm",
       chunksCached: "Chunk đã lưu",
       bytesCached: "Dung lượng cache",
       noCachedData: "Chưa có dữ liệu cache nào trong IndexedDB",
       previewText: "Nội dung văn bản nhận được:",
+      codeInputLabel: "Nhập Codephrase từ máy gửi",
+      dualRelayOption: "Mở song song 2 kênh nhận (Relay Alpha Chẵn & Relay Beta Lẻ)",
+      receivingStatus: "Đang nhận dữ liệu…",
+      cancelledStatus: "Đã hủy phiên nhận.",
+      invalidCodeError: "Vui lòng nhập Codephrase hợp lệ (tối thiểu 6 ký tự, chỉ gồm chữ cái, số và gạch ngang).",
+      confirmTextOffer: "Xác nhận nhận văn bản",
+      confirmFilesOffer: "Xác nhận nhận",
+      filesUnit: "tệp",
+      resumeMatchesPrefix: "Resume Cache khớp",
+      chunksAvailable: "chunks đã có sẵn · Cần tải",
+      saveFileBtn: "Lưu tệp",
+      saveAllFilesBtn: "Lưu từng tệp",
+      savedToFolderPrefix: "Đã lưu trực tiếp",
+      savedToFolderSuffix: "tệp vào thư mục đã chọn.",
+      decryptedTextLabel: "Văn bản đã giải mã",
+      verifiedFilesHeading: "Tệp đã ghép & kiểm tra SHA-256",
+      originalFolderPrefix: "Cấu trúc thư mục gốc:",
+      resumeRefreshAria: "Làm mới Resume Cache",
+      cachedChunksLabel: "Chunk đã xác thực",
+      cachedSizeLabel: "Dung lượng lưu cục bộ",
+      cachedSessionsLabel: "Phiên đang lưu",
+      textSuccess: "Đã nhận văn bản mã hóa — xem nội dung bên dưới.",
+      standardFilesPrefix: "Đã nhận & kiểm tra XXH64 xong",
+      enhancedFilesPrefix: "Đã nhận & kiểm tra SHA-256",
+      skippedChunksSuffix: "chunk bỏ qua từ Resume Cache.",
     },
     relays: {
-      title: "Quản lý Cụm Relay & Mạng",
-      subtitle: "Kiểm tra tình trạng mạng, đo Ping RTT thực tế và giám sát lưu lượng các Relay Node",
+      title: "Quản lý Relay & Mạng",
+      subtitle: "Kiểm tra tình trạng mạng, đo Ping RTT thực tế và xem lưu lượng các Relay Node",
       profilePublic: "Relay Công cộng",
-      profilePublicDesc: "Kết nối cụm relay chính thức (1..4.getcroc.com) qua Bridge Server bảo mật",
+      profilePublicDesc: "Kết nối cụm relay công cộng (1..4.getcroc.com) qua Bridge Server của ứng dụng",
       profileLocalLab: "Phòng Lab 2 Relay Cục bộ",
-      profileLocalLabDesc: "Chạy độc lập Relay Alpha & Relay Beta trên cổng cục bộ, hỗ trợ truyền Dual-Relay & Failover",
+      profileLocalLabDesc: "Chạy cặp Relay Alpha & Beta cục bộ qua /ws-dual để thử nghiệm Dual-Relay & Failover",
       profileCustom: "Relay Tự dựng",
-      profileCustomDesc: "Kết nối tới máy chủ Relay tự host trong mạng nội bộ hoặc phòng thực hành",
+      profileCustomDesc: "Cấu hình qua biến môi trường CROC_RELAY_HOSTS trên máy chạy Bridge Server",
       measureRttBtn: "Đo Ping",
       measuring: "Đang đo...",
       addCustomRelayBtn: "Thêm Relay",
@@ -424,54 +719,104 @@ export const DICTIONARY: Record<Locale, Translations> = {
       customPortLabel: "Cổng TCP",
       saveRelayBtn: "Lưu Relay",
       bridgeOriginTitle: "Địa chỉ Bridge Server",
-      bridgeOriginDesc: "Ứng dụng Android (APK) không có Bridge Server bên trong. Nhập địa chỉ máy tính đang chạy CrocFlow server trong cùng mạng LAN, ví dụ http://192.168.1.10:3000.",
+      bridgeOriginDesc: "Bản Android dùng TCP trực tiếp với Relay công cộng. Nếu chạy web/LAN tới Bridge riêng, nhập địa chỉ máy tính đang chạy CrocFlow server, ví dụ http://192.168.1.10:3000.",
       bridgeOriginLabel: "Địa chỉ (origin)",
       bridgeOriginSaveBtn: "Lưu",
       bridgeOriginTestBtn: "Kiểm tra",
       bridgeOriginClearBtn: "Xóa",
-      bridgeOriginNativeNotice: "Đang chạy trong ứng dụng Android nhưng chưa cấu hình Bridge Server. Hãy chạy CrocFlow server trên máy tính cùng mạng LAN và nhập địa chỉ bên dưới để gửi/nhận tệp.",
+      bridgeOriginNativeNotice: "Đang chạy trên ứng dụng nhưng chưa có Bridge Server. Hãy chạy CrocFlow server trên máy tính cùng mạng LAN và nhập địa chỉ bên dưới.",
       bridgeOriginSameOrigin: "Đang dùng Bridge Server phục vụ trang này",
       bridgeOriginActive: "Đang dùng Bridge Server",
       bridgeOriginInvalid: "Địa chỉ không hợp lệ. Dùng dạng http://IP:cổng, ví dụ http://192.168.1.10:3000.",
       bridgeOriginTesting: "Đang kiểm tra...",
       bridgeOriginTestOk: "Bridge Server phản hồi /healthz thành công",
       bridgeOriginTestFail: "Không kết nối được Bridge Server",
+      androidDirectBanner: "APK Android kết nối TCP trực tiếp tới Croc Public Relays. Không cần Bridge Server; hai thiết bị cần Internet và mạng cho phép TCP cổng 9009–9017.",
+      androidLocalLabDisabled: "Cần Bridge Server cục bộ; chế độ APK trực tiếp chỉ dùng Croc Public Relays.",
+      alphaCardTitle: "Relay Alpha · Luồng Chẵn (0, 2, 4…)",
+      betaCardTitle: "Relay Beta · Luồng Lẻ (1, 3, 5…) + Failover",
+      activeRooms: "Phòng mở",
+      chunks: "Chunks",
+      colNode: "Relay Node",
+      colAddress: "Địa chỉ",
+      colLatency: "Độ trễ RTT",
+      defaultTag: "Mặc định",
+      pingError: "Lỗi đo mạng",
+      localAlphaName: "Relay Alpha (Local Lab · Chunk Chẵn 0,2,4…)",
+      localBetaName: "Relay Beta (Local Lab · Chunk Lẻ 1,3,5…)",
+      publicPrimaryName: "Croc Public Relay #1 (Chính)",
+      publicNodePrefix: "Croc Public Relay #",
+      selfHostedTitle: "Dùng Relay tự dựng (Cấu hình trên Bridge Server)",
+      selfHostedDesc: "Để chặn tấn công SSRF, Bridge Server chỉ nối TCP tới các host và cổng được cấp phép ở phía máy chủ. Muốn thêm relay riêng trong phòng lab, hãy đặt biến môi trường khi khởi động CrocFlow server:",
     },
     history: {
       title: "Lịch sử & Nhóm làm việc",
-      subtitle: "Quản lý danh tính thiết bị, Passphrase nhóm xoay vòng tự động và nhật ký truyền",
+      subtitle: "Đặt tên thiết bị, tạo mã nhóm đổi theo tháng và xem nhật ký truyền tệp",
       deviceAliasTitle: "Tên thiết bị (Device Alias)",
-      deviceAliasHint: "Tên hiển thị trên mạng để nhận diện thiết bị này trong lịch sử và danh bạ.",
+      deviceAliasHint: "Tên hiển thị để phân biệt thiết bị này trong lịch sử truyền.",
       saveAliasBtn: "Lưu tên",
-      groupPassphraseTitle: "Passphrase nhóm xoay vòng theo tháng (HKDF)",
-      groupPassphraseDesc: "Thống nhất 1 khóa chung trong nhóm đồ án. Mỗi tháng hệ thống tự dẫn xuất một Codephrase mới bảo mật mà các thành viên không cần gửi lại mật mã.",
+      groupPassphraseTitle: "Mã nhóm xoay vòng theo tháng (HKDF-SHA-256)",
+      groupPassphraseDesc: "Cả nhóm thống nhất 1 khóa chung. Mỗi tháng ứng dụng tự sinh mã 3 từ mới mà không cần gửi lại mật khẩu gốc.",
       newGroupBtn: "Tạo nhóm",
       groupNameLabel: "Tên nhóm",
       groupSecretLabel: "Mật khẩu gốc bí mật",
       deriveCodeBtn: "Tạo mã",
-      currentMonthCode: "Mã bảo mật tháng hiện tại",
+      currentMonthCode: "Mã tháng hiện tại",
       useForSendBtn: "Dùng gửi",
       useForReceiveBtn: "Dùng nhận",
-      peerPresetsTitle: "Thiết bị quen thuộc (Peer Presets)",
-      peerPresetsDesc: "Lưu danh sách máy bạn bè / laptop cá nhân để gửi nhanh chỉ với 1 click.",
+      peerPresetsTitle: "Thiết bị quen thuộc",
+      peerPresetsDesc: "Lưu tên thiết bị hay gửi để chọn nhanh.",
       addPeerBtn: "Thêm thiết bị",
       peerAliasLabel: "Tên thiết bị bạn bè",
       peerNotesLabel: "Ghi chú (tùy chọn)",
-      transferHistoryTitle: "Nhật ký truyền (Transfer Sessions)",
+      transferHistoryTitle: "Nhật ký truyền",
       filterAll: "Tất cả",
       filterSend: "Đã gửi",
       filterReceive: "Đã nhận",
       searchPlaceholder: "Tìm theo tên tệp hoặc codephrase...",
       clearHistoryBtn: "Xóa lịch sử",
       noHistoryYet: "Chưa có phiên truyền nào được ghi nhận.",
+      currentAliasLabel: "Tên thiết bị hiện tại",
+      groupSecretPlaceholder: "Khóa gốc (≥ 6 ký tự)",
+      groupValidationError: "Cần nhập tên nhóm và khóa gốc tối thiểu 6 ký tự.",
+      groupEmpty: "Chưa có mã nhóm nào. Tạo một nhóm để cả đội có chung mã tự đổi mỗi tháng.",
+      groupRotatesLabel: "Đổi mã:",
+      groupFingerprintLabel: "Vân tay",
+      groupDeriving: "Đang tạo mã…",
+      searchPeersPlaceholder: "Tìm thiết bị…",
+      searchPeersAria: "Tìm kiếm thiết bị quen thuộc",
+      editPeerTitle: "Chỉnh sửa thiết bị",
+      addPeerTitle: "Thêm thiết bị quen thuộc",
+      profileSelectAria: "Hồ sơ Relay ưu tiên",
+      profileDefaultOption: "Hồ sơ: Mặc định",
+      profilePublicOption: "Public Croc Relays",
+      profileLocalOption: "Local Dual-Relay Lab",
+      quickSendBtn: "Gửi nhanh",
+      lastSeenPrefix: "Lần cuối:",
+      noPeersMatch: "Không tìm thấy thiết bị nào khớp từ khóa.",
+      noPeersYet: "Chưa lưu thiết bị nào. Thêm máy hay gửi để chọn nhanh khi cần.",
+      peerAliasError: "Vui lòng nhập tên thiết bị.",
+      peerUpdatedPrefix: "Đã cập nhật thiết bị",
+      peerSavedPrefix: "Đã lưu thiết bị",
+      searchHistoryAria: "Tìm kiếm lịch sử truyền",
+      colDirectionPayload: "Hướng & Nội dung",
+      colProtocolVerify: "Giao thức & Xác thực",
+      colTimestamp: "Thời gian",
+      modeDualRelay: "Nâng cao Dual-Relay",
+      modeManifest: "Nâng cao Manifest",
+      failoverTriggeredTag: "Có Failover Alpha→Beta",
+      resumedChunksTag: "Resume",
+      freshTransferTag: "Truyền mới",
+      badgeLocalLab: "Local Lab",
+      badgePublic: "Công cộng",
     },
     inspector: {
-      title: "Bảng soi giao thức thời gian thực",
-      subtitle: "Giám sát mốc bắt tay PAKE, bản đồ phân bổ Chunk và thông lượng dữ liệu theo thời gian thực",
-      pakeHandshake: "Tiến trình Bắt tay Mật mã (PAKE / ECDH)",
-      chunkGrid: "Bản đồ phân bổ Chunk song song",
-      throughputGraph: "Đồ thị thông lượng thời gian thực",
-      eventLog: "Nhật ký sự kiện chi tiết",
+      title: "Soi giao thức trực tiếp",
+      subtitle: "Theo dõi bắt tay PAKE, lưới Chunk và tốc độ truyền",
+      pakeHandshake: "Các bước bắt tay PAKE (SPAKE2 P-256)",
+      chunkGrid: "Bản đồ phân bổ Chunk",
+      throughputGraph: "Đồ thị thông lượng",
+      eventLog: "Nhật ký sự kiện",
       exportLogBtn: "Xuất báo cáo",
       legendAlpha: "Relay Alpha (Chẵn)",
       legendBeta: "Relay Beta (Lẻ)",
@@ -479,38 +824,79 @@ export const DICTIONARY: Record<Locale, Translations> = {
       legendResumed: "Khôi phục từ Cache",
       legendFailover: "Failover sang Beta",
       legendPending: "Đang chờ",
+      liveEngineHint: "Dữ liệu trực tiếp từ engine",
+      statusRunning: "Đang chạy",
+      statusDone: "Hoàn tất",
+      exportShortBtn: "Xuất Log",
+      resetAria: "Đặt lại bảng soi",
+      sectionHandshake: "1. Bắt tay mã hóa E2E",
+      handshakeTag: "PAKE P-256",
+      sectionChunks: "2. Bản đồ phân bổ Chunk",
+      chunksEmpty: "Chưa có Chunk nào. Hãy gửi/nhận tệp để xem phân luồng Chẵn / Lẻ.",
+      sectionThroughput: "3. Thông lượng thực tế",
+      throughputEmpty: "Biểu đồ tốc độ sẽ hiện khi có dữ liệu truyền",
+      sectionEvents: "4. Nhật ký sự kiện",
+      eventsEmpty: "Chờ sự kiện bắt tay PAKE, Resume Cache và Failover.",
+      pakeSteps: {
+        room: "Kết nối phòng Relay (Room Join)",
+        pake: "Trao đổi khóa PAKE (SPAKE2 P-256)",
+        hkdf: "Sinh khóa phiên HKDF-SHA-256",
+        confirm: "Xác thực khóa 2 chiều (HMAC)",
+        stream: "Truyền luồng mã hóa AES-256-GCM",
+      },
+      busEvents: {
+        sendStarted: "Khởi tạo phiên Gửi",
+        receiveStarted: "Khởi tạo phiên Nhận",
+        sessionComplete: "Hoàn tất phiên truyền",
+        sessionError: "Phiên kết thúc có lỗi",
+      },
+      chunkTitles: {
+        pending: "Chờ gửi",
+        alpha: "Đang đi qua Relay Alpha (Chẵn)",
+        beta: "Đang đi qua Relay Beta (Lẻ)",
+        verified: "Đã xác thực SHA-256 / XXH64",
+        resumed: "Bỏ qua — lấy từ Resume Cache (IndexedDB)",
+        failover: "Failover — chuyển hướng từ Alpha sang Beta",
+      },
     },
     docs: {
-      title: "Trung tâm Đào tạo & Tài liệu Kỹ thuật",
-      subtitle: "Cẩm nang Lập trình mạng, Kiến trúc 1-codebase và Bộ chạy Demo tương tác",
-      tabNetworking: "Kiến thức Mạng",
-      tabArchitecture: "Kiến trúc Mã nguồn",
-      tabDemo: "Kịch bản Demo",
-      downloadsTitle: "Tải ứng dụng đa nền tảng",
-      pwaTitle: "Ứng dụng Web PWA (Khuyên dùng)",
-      androidTitle: "Bản cài Android (.apk)",
-      desktopTitle: "Bản cài Desktop (.exe / .dmg)",
-      exportReportBtn: "Tải báo cáo",
-      interactiveDemoTitle: "Bộ chạy Demo Trực tiếp",
+      title: "Tìm hiểu & Cài đặt",
+      subtitle: "Cách CrocFlow mã hóa và truyền tệp qua mạng, giải thích dễ hiểu.",
+      tabNetworking: "Nguyên lý Mạng",
+      tabArchitecture: "Cấu trúc Mã nguồn",
+      tabDemo: "Thử nghiệm Lab",
+      downloadsTitle: "Cài đặt & Sử dụng",
+      pwaTitle: "Ứng dụng Web (PWA)",
+      androidTitle: "Bản Android (.apk)",
+      desktopTitle: "Bản Desktop",
+      exportReportBtn: "Xuất Log",
+      interactiveDemoTitle: "Phòng Lab Trực tiếp (/ws-dual)",
       runFailoverDemoBtn: "Chạy Failover",
       runResumeDemoBtn: "Chạy Resume",
       severAlphaBtn: "Ngắt Alpha",
-      demoRunning: "Đang chạy kịch bản...",
-      demoSuccess: "Kịch bản hoàn thành!",
+      demoRunning: "Đang chạy thử nghiệm...",
+      demoSuccess: "Thử nghiệm hoàn tất!",
+      sandboxBadge: "Sandbox WebSocket thật (/ws-dual)",
+      sandboxNote: "Thử nghiệm cô lập — không ghi vào Lịch sử truyền thật của bạn.",
+      stopDemoBtn: "Dừng thử",
+      cliInteropTitle: "Dùng chung với croc CLI",
+      cliInteropBody: "Chọn chế độ Chuẩn Croc v11 khi gửi hoặc nhận để trao đổi trực tiếp với công cụ dòng lệnh croc trên Linux, macOS và Windows:",
+      pwaCardDesc: "Cài đặt trực tiếp từ trình duyệt Chrome, Edge hoặc Safari để mở toàn màn hình và dùng ngoại tuyến.",
+      installSectionTitle: "Cài đặt ứng dụng & Dùng với croc CLI",
     },
     modeSelector: {
       ariaLabel: "Chế độ giao thức",
       standardTab: "Chuẩn Croc v11",
       enhancedTab: "Nâng cao CrocFlow",
-      compareTitle: "So Sánh Hai Chế Độ Truyền",
+      compareTitle: "So sánh hai chế độ truyền",
       standardTitle: "Chuẩn Croc v11 (Tương thích CLI)",
-      standardPoint1: "Tương thích 100% với croc CLI chính thức và getcroc.com.",
-      standardPoint2: "Bắt tay mật mã PAKE P-256 + mã hóa đối xứng AES-GCM qua một luồng duy nhất.",
-      standardPoint3: "Phù hợp khi gửi/nhận với máy chủ dòng lệnh hoặc thiết bị không cài CrocFlow.",
+      standardPoint1: "Tương thích trực tiếp với croc CLI và getcroc.com.",
+      standardPoint2: "Bắt tay PAKE (SPAKE2 P-256) và mã hóa AES-256-GCM qua một luồng.",
+      standardPoint3: "Phù hợp khi trao đổi với máy dùng dòng lệnh croc hoặc thiết bị chưa cài CrocFlow.",
       enhancedTitle: "Nâng cao CrocFlow (2 Relay + Resume)",
-      enhancedPoint1: "Truyền song song 2 Relay: Chunk chẵn qua Relay Alpha, chunk lẻ qua Relay Beta để tối đa hóa băng thông.",
-      enhancedPoint2: "Tự động Failover: Khi Relay Alpha ngắt kết nối, các chunk còn lại lập tức chuyển sang Relay Beta.",
-      enhancedPoint3: "Tiếp tục từ Resume Cache IndexedDB: Bỏ qua các chunk SHA-256 đã nhận khi mạng bị đứt.",
+      enhancedPoint1: "Chia luồng song song: Chunk chẵn qua Relay Alpha, chunk lẻ qua Relay Beta.",
+      enhancedPoint2: "Tự động Failover: Nếu Relay Alpha ngắt, chunk còn lại chuyển sang Relay Beta.",
+      enhancedPoint3: "Resume qua IndexedDB: Bỏ qua các chunk SHA-256 đã lưu khi nối mạng lại.",
       understoodBtn: "Đã hiểu",
       compareBtnTitle: "So sánh hai chế độ truyền",
       closeBtn: "Đóng",
@@ -537,13 +923,13 @@ export const DICTIONARY: Record<Locale, Translations> = {
       switchToLocalTitle: "Đổi sang Local Dual-Relay Lab",
       switchToPublicTitle: "Đổi sang Public Croc Relays",
       standardLocalNoticeTitle: "Lưu ý khi dùng Chuẩn Croc v11 với Local Dual-Relay Lab:",
-      standardLocalNoticeBody: "Chế độ Nâng cao (Enhanced Mode) được tối ưu hóa cho Local Dual-Relay Lab qua /ws-dual (hoạt động offline/LAN hoàn toàn không cần mở cổng TCP ra internet). Với Chuẩn Croc v11, kết nối sẽ đi qua Bridge cục bộ nhưng vẫn phụ thuộc vào cổng TCP của relay. Khuyên dùng Nâng cao CrocFlow để có trải nghiệm tối ưu trong phòng lab offline.",
+      standardLocalNoticeBody: "Chế độ Nâng cao chạy trực tiếp trên /ws-dual trong mạng LAN/offline; còn Chuẩn Croc v11 vẫn cần nối TCP tới cổng relay công cộng.",
     },
   },
   en: {
     common: {
       appName: "CrocFlow",
-      tagline: "End-to-End PAKE Encrypted File Transfer · Cross-Platform",
+      tagline: "End-to-end encrypted file transfer",
       loading: "Loading...",
       success: "Success",
       error: "An error occurred",
@@ -578,37 +964,82 @@ export const DICTIONARY: Record<Locale, Translations> = {
       switchLang: "Chuyển sang Tiếng Việt",
       installed: "Installed",
       installApp: "Install App",
+      skipToMain: "Skip to main content",
+      mainNavAria: "Main navigation",
+      mobileNavAria: "Mobile navigation",
+      homeAria: "CrocFlow — go to Send",
+      switchToDark: "Switch to Dark theme",
+      switchToLight: "Switch to Light theme",
+      bridgeAndroidDirect: "Android · Direct Relay TCP",
+      bridgeConnecting: "Connecting bridge…",
+      bridgeLocal: "Local bridge · port 3000",
+      bridgeDisconnected: "Bridge disconnected",
+      relayStatusPill: "Relay",
+      relayManageHint: "Click to manage relays",
+      relayLocalLabel: "Local Lab",
+      relayPublicLabel: "Public",
+      stalled: "Stalled",
+      clipboardError: "Clipboard permission denied — please select and copy manually.",
+    },
+    pwa: {
+      installedStatus: "App installed",
+      installAria: "Install CrocFlow app",
+      installCompactBtn: "Install",
+      installFullBtn: "Install App",
+      modalAria: "CrocFlow app installation guide",
+      modalTitle: "Install CrocFlow on your device",
+      modalSubtitle: "Open CrocFlow as a standalone app without browser toolbars.",
+      closeModalAria: "Close install dialog",
+      iosStep1Prefix: "Tap the",
+      iosStep1Strong: "Share",
+      iosStep1Suffix: "icon in the Safari toolbar.",
+      iosStep2Prefix: "Choose",
+      iosStep2Strong: "Add to Home Screen",
+      iosStep3Prefix: "Tap",
+      iosStep3Strong: "Add",
+      iosStep3Suffix: "to launch CrocFlow full-screen.",
+      androidStepLabel: "On Android (Chrome):",
+      androidStepBody: "Open the ⋮ menu in the top-right and pick",
+      androidStepStrong: "Install app / Add to Home screen",
+      desktopStepLabel: "On Desktop (Chrome / Edge):",
+      desktopStepBody: "Click the install icon in the address bar and choose",
+      desktopStepStrong: "Install CrocFlow",
+      localTipLabel: "Or run locally:",
+      localTipBody: "See local server and mobile setup steps in the Learn & Install tab.",
+      understoodBtn: "Got it",
+      offlineBanner: "Offline — Learn guide, History, and Resume Cache remain available.",
     },
     nav: {
       send: "Send Files & Folders",
       sendShort: "Send",
-      sendSummary: "Send files, complete folders, or secure text with PAKE codephrases and instant QR codes.",
+      sendSummary: "Pick files, a folder, or short text and share a codephrase or QR code.",
       receive: "Receive & Resume",
       receiveShort: "Receive",
-      receiveSummary: "Receive via codephrase from CrocFlow, croc CLI, or getcroc.com with IndexedDB resume support.",
+      receiveSummary: "Enter a codephrase from CrocFlow or croc CLI to download and resume.",
       relays: "Relays & Network",
       relaysShort: "Relays",
-      relaysSummary: "Monitor public Croc relays, benchmark RTT latency, and operate local dual-relay lab.",
+      relaysSummary: "Measure relay RTT latency and watch local dual-relay traffic.",
       history: "History & Groups",
       historyShort: "History",
-      historySummary: "Browse past transfer sessions, manage device alias, and rotate monthly group passphrases.",
-      docs: "Downloads & Docs Hub",
-      docsShort: "Docs",
-      docsSummary: "Install cross-platform builds, run interactive demo scripts, and study networking guides.",
+      historySummary: "Browse transfer history, set your device alias, and manage monthly group codes.",
+      docs: "Learn & Install",
+      docsShort: "Learn",
+      docsSummary: "How CrocFlow encrypts and moves files over the network, explained simply.",
       protocolInspector: "Protocol Inspector",
       hideInspector: "Hide Inspector",
       showInspector: "Inspect Protocol",
+      mobileInspectorToggle: "Live Protocol Inspector (PAKE · Chunks · Speed)",
     },
     send: {
-      title: "Secure File & Data Transfer",
-      subtitle: "End-to-end PAKE v2 encryption · 100% croc CLI interoperable · Dual-Relay streaming",
+      title: "Send Files & Text",
+      subtitle: "End-to-end PAKE encryption · Works with croc CLI · Optional dual-relay",
       modeStandardTitle: "Standard Croc v11",
-      modeStandardDesc: "100% wire-compatible with croc CLI & getcroc.com (PAKE P-256 + AES-GCM)",
+      modeStandardDesc: "Compatible with croc CLI and getcroc.com (PAKE P-256 + AES-256-GCM)",
       modeEnhancedTitle: "Enhanced CrocFlow",
-      modeEnhancedDesc: "Full folders · SHA-256 chunks · Concurrent Dual-Relay · IndexedDB resume",
+      modeEnhancedDesc: "Full folders · SHA-256 chunks · Dual-Relay · IndexedDB resume",
       fileTab: "Files",
       folderTab: "Folder",
-      textTab: "Secure Text",
+      textTab: "Text",
       dragDropText: "Drag & drop files here, or",
       dragDropFolderText: "Drag & drop a folder here, or",
       browseFiles: "Browse Files",
@@ -616,16 +1047,16 @@ export const DICTIONARY: Record<Locale, Translations> = {
       selectedCount: "files selected",
       totalSize: "Total size",
       clearFiles: "Clear All",
-      textPlaceholder: "Enter sensitive notes or text payload to transfer securely...",
+      textPlaceholder: "Enter notes or text to send securely...",
       textCharCount: "characters",
       secretPhrase: "Secret Codephrase",
       regeneratePhrase: "New Code",
-      phraseHint: "The recipient only needs this codephrase or the QR code to receive the payload",
-      optionsTitle: "Advanced Options",
-      dualRelayTitle: "Concurrent Dual-Relay Transfer (Alpha + Beta)",
-      dualRelayDesc: "Splits even chunks via Relay Alpha and odd chunks via Relay Beta. Automatic failover upon disconnection.",
-      fastestRelayTitle: "Target Fastest Relay (Lowest RTT)",
-      fastestRelayDesc: "Optimizes the codephrase hash to match the public relay with the lowest latency.",
+      phraseHint: "The recipient enters this codephrase or scans the QR code to start",
+      optionsTitle: "Transfer Options",
+      dualRelayTitle: "Dual-Relay Transfer (Alpha + Beta)",
+      dualRelayDesc: "Sends even chunks via Relay Alpha and odd chunks via Relay Beta, failing over if one drops.",
+      fastestRelayTitle: "Prefer Lowest-Latency Relay",
+      fastestRelayDesc: "Picks a codephrase that hashes to the public relay with the lowest RTT.",
       chunkSizeLabel: "Chunk Size",
       frequentPeersTitle: "Quick send to saved peers",
       quickSendTo: "Send to",
@@ -635,47 +1066,104 @@ export const DICTIONARY: Record<Locale, Translations> = {
       simulateFailoverBtn: "Test Failover",
       switchRelayBtn: "Switch Relay",
       qrTitle: "Scan QR to Receive",
-      qrHint: "Scan with a mobile camera or another device running CrocFlow",
-      cliCommandHint: "Or receive via official croc CLI with:",
-      sendSuccess: "Transfer completed successfully 100%!",
+      qrHint: "Scan with a phone camera or open Receive on another device",
+      cliCommandHint: "Or receive via croc CLI with:",
+      sendSuccess: "Transfer complete.",
       sendError: "Error encountered during transfer",
+      payloadFiles: "Files",
+      payloadText: "Text",
+      payloadTextTitle: "Quick text (up to 1 MiB)",
+      dualRelayOption: "Dual-Relay mode (Alpha Even / Beta Odd)",
+      fastestRelayOption: "Prefer lowest-latency Relay",
+      chunk16k: "16 KB (Granular grid)",
+      chunk64k: "64 KB (Balanced)",
+      chunk256k: "256 KB (Large files)",
+      textFieldLabel: "Encrypted text message",
+      textFieldPlaceholder: "Enter notes, config, or snippet to send securely…",
+      textFieldHint: "The recipient views this text on screen instead of downloading a file.",
+      dropTitle: "Drop files or folders here",
+      dropSubtitle: "or browse from your device",
+      removeFileAriaPrefix: "Remove file",
+      peerSelectPlaceholder: "Send to peer…",
+      clearPeerTitle: "Clear selected peer",
+      qrBtn: "QR Code",
+      copyCliPrefix: "CLI command:",
+      copyLinkBtn: "Copy link",
+      closeModalAria: "Close QR dialog",
+      transferring: "Transferring…",
+      cancelledStatus: "Send transfer cancelled.",
+      invalidCodeError: "Invalid codephrase (at least 6 characters: letters, numbers, and hyphens only).",
+      noFilesStandardError: "Select at least 1 file to send via Standard Croc v11.",
+      noTextError: "Enter some text to send.",
+      textLimitError: "Text message exceeds the 1 MiB limit.",
+      noFilesEnhancedError: "Select at least 1 file or folder to send.",
+      standardSuccess: "Sent via Standard Croc v11 (croc CLI compatible).",
+      textHistoryName: "Text message (Croc v11)",
+      perFileProgress: "Per-file progress",
+      doneCount: "done",
+      moreFilesSuffix: "files",
     },
     receive: {
-      title: "Receive Files & Payload",
-      subtitle: "Enter the sender's codephrase to start zero-knowledge cryptographic handshake",
+      title: "Receive Files & Text",
+      subtitle: "Enter the sender's codephrase to connect and download.",
       enterCodeLabel: "Secret Codephrase",
       codePlaceholder: "e.g., 4281-croc-flow-demo",
       connectBtn: "Receive",
       connectingBusy: "Connecting...",
-      modeAutoDetected: "Auto-detected protocol mode:",
+      modeAutoDetected: "Protocol mode:",
       offerTitle: "Incoming Transfer Offer",
       offerFilesCount: "File count",
       offerTotalSize: "Total payload size",
       acceptBtn: "Accept",
       rejectBtn: "Decline",
       downloadingTitle: "Receiving payload...",
-      downloadSuccess: "Payload received and verified successfully!",
+      downloadSuccess: "Files received and verified.",
       downloadError: "Error receiving payload",
       downloadZipBtn: "Download ZIP",
       saveFolderBtn: "Save Folder",
       folderTreeTitle: "Received Folder Structure",
       resumeCacheTitle: "IndexedDB Resume Cache",
-      resumeCacheSummary: "Stores verified SHA-256 chunks locally so interrupted transfers can resume without re-downloading.",
+      resumeCacheSummary: "Stores SHA-256 verified chunks locally so interrupted transfers resume without restarting.",
       clearResumeCacheBtn: "Clear Cache",
       chunksCached: "Cached chunks",
       bytesCached: "Cached size",
       noCachedData: "No cached chunks found in IndexedDB",
       previewText: "Received text content:",
+      codeInputLabel: "Enter codephrase from sender",
+      dualRelayOption: "Open 2 parallel receive channels (Alpha Even & Beta Odd)",
+      receivingStatus: "Receiving data…",
+      cancelledStatus: "Receive transfer cancelled.",
+      invalidCodeError: "Enter a valid codephrase (at least 6 characters: letters, numbers, and hyphens only).",
+      confirmTextOffer: "Confirm incoming text",
+      confirmFilesOffer: "Confirm incoming",
+      filesUnit: "files",
+      resumeMatchesPrefix: "Resume Cache matches",
+      chunksAvailable: "chunks cached · Remaining",
+      saveFileBtn: "Save file",
+      saveAllFilesBtn: "Save files",
+      savedToFolderPrefix: "Saved",
+      savedToFolderSuffix: "files directly to the chosen folder.",
+      decryptedTextLabel: "Decrypted text",
+      verifiedFilesHeading: "Verified & assembled files",
+      originalFolderPrefix: "Original folder layout:",
+      resumeRefreshAria: "Refresh Resume Cache",
+      cachedChunksLabel: "Verified chunks",
+      cachedSizeLabel: "Local cache size",
+      cachedSessionsLabel: "Cached sessions",
+      textSuccess: "Encrypted text received — see content below.",
+      standardFilesPrefix: "Received & XXH64-verified",
+      enhancedFilesPrefix: "Received & SHA-256-verified",
+      skippedChunksSuffix: "chunks skipped from Resume Cache.",
     },
     relays: {
-      title: "Relay Cluster & Network Hub",
-      subtitle: "Monitor network health, benchmark real RTT latency, and inspect relay node traffic",
+      title: "Relays & Network",
+      subtitle: "Check connection health, measure RTT latency, and monitor relay traffic",
       profilePublic: "Public Relays",
-      profilePublicDesc: "Connect to official Croc relays (1..4.getcroc.com) via secure allowlisted bridge",
+      profilePublicDesc: "Connect to public Croc relays (1..4.getcroc.com) through the app Bridge Server",
       profileLocalLab: "Local Dual-Relay Lab",
-      profileLocalLabDesc: "Run independent Alpha & Beta relays locally with dual-stream failover support",
-      profileCustom: "Custom Relay",
-      profileCustomDesc: "Connect to your own self-hosted relay inside a local lab or private subnet",
+      profileLocalLabDesc: "Run local Alpha & Beta relays over /ws-dual to test Dual-Relay & Failover",
+      profileCustom: "Self-Hosted Relay",
+      profileCustomDesc: "Configured via CROC_RELAY_HOSTS on the Bridge Server host",
       measureRttBtn: "Test Ping",
       measuring: "Testing...",
       addCustomRelayBtn: "Add Relay",
@@ -690,54 +1178,104 @@ export const DICTIONARY: Record<Locale, Translations> = {
       customPortLabel: "TCP Port",
       saveRelayBtn: "Save Relay",
       bridgeOriginTitle: "Bridge Server Address",
-      bridgeOriginDesc: "The Android app (APK) has no Bridge Server inside. Enter the address of a computer running the CrocFlow server on the same LAN, e.g. http://192.168.1.10:3000.",
+      bridgeOriginDesc: "Android connects directly over TCP to public relays. If pointing a web client at a separate Bridge Server on your LAN, enter its origin such as http://192.168.1.10:3000.",
       bridgeOriginLabel: "Address (origin)",
       bridgeOriginSaveBtn: "Save",
       bridgeOriginTestBtn: "Test",
       bridgeOriginClearBtn: "Clear",
-      bridgeOriginNativeNotice: "Running inside the Android app with no Bridge Server configured. Start the CrocFlow server on a computer on the same LAN and enter its address below to send or receive files.",
+      bridgeOriginNativeNotice: "Running without a configured Bridge Server. Start the CrocFlow server on a computer on the same LAN and enter its address below.",
       bridgeOriginSameOrigin: "Using the Bridge Server that serves this page",
       bridgeOriginActive: "Using Bridge Server",
       bridgeOriginInvalid: "Invalid address. Use http://IP:port, e.g. http://192.168.1.10:3000.",
       bridgeOriginTesting: "Testing...",
       bridgeOriginTestOk: "Bridge Server answered /healthz",
       bridgeOriginTestFail: "Could not reach the Bridge Server",
+      androidDirectBanner: "The Android APK connects directly to public Croc relays over TCP. No Bridge Server is needed; both devices need Internet and TCP ports 9009–9017 allowed.",
+      androidLocalLabDisabled: "Requires a local Bridge Server; direct APK mode uses public Croc relays.",
+      alphaCardTitle: "Relay Alpha · Even Stream (0, 2, 4…)",
+      betaCardTitle: "Relay Beta · Odd Stream (1, 3, 5…) + Failover",
+      activeRooms: "Active rooms",
+      chunks: "Chunks",
+      colNode: "Relay Node",
+      colAddress: "Address",
+      colLatency: "RTT Latency",
+      defaultTag: "Default",
+      pingError: "Ping error",
+      localAlphaName: "Relay Alpha (Local Lab · Even Chunks 0,2,4…)",
+      localBetaName: "Relay Beta (Local Lab · Odd Chunks 1,3,5…)",
+      publicPrimaryName: "Croc Public Relay #1 (Primary)",
+      publicNodePrefix: "Croc Public Relay #",
+      selfHostedTitle: "Self-Hosted Relays (Bridge Server Allowlist)",
+      selfHostedDesc: "To prevent SSRF, the Bridge Server only opens TCP sockets to allowlisted hosts and ports configured on the server. To add your own relay in a lab, set these environment variables when starting the CrocFlow server:",
     },
     history: {
-      title: "History & Collaboration Groups",
-      subtitle: "Manage device identity, monthly rotating group secrets, and transfer audit logs",
-      deviceAliasTitle: "Device Friendly Name (Alias)",
-      deviceAliasHint: "Identifies this device across transfer history and peer address books.",
+      title: "History & Groups",
+      subtitle: "Set your device name, manage monthly rotating group codes, and review past transfers",
+      deviceAliasTitle: "Device Alias",
+      deviceAliasHint: "Identifies this device in transfer history.",
       saveAliasBtn: "Save Alias",
-      groupPassphraseTitle: "Monthly Rotating Group Passphrase (HKDF)",
-      groupPassphraseDesc: "Agree on one shared group secret. Each calendar month automatically derives a fresh, secure codephrase without needing to transmit new secrets.",
+      groupPassphraseTitle: "Monthly Rotating Group Code (HKDF-SHA-256)",
+      groupPassphraseDesc: "Agree on one shared secret once. Each calendar month derives a fresh 3-word codephrase automatically without sharing new secrets.",
       newGroupBtn: "New Group",
       groupNameLabel: "Group Name",
-      groupSecretLabel: "Shared Master Secret",
+      groupSecretLabel: "Shared Secret",
       deriveCodeBtn: "Generate Code",
       currentMonthCode: "Active Code for Current Month",
       useForSendBtn: "Use to Send",
       useForReceiveBtn: "Use to Receive",
-      peerPresetsTitle: "Frequent Peer Presets",
-      peerPresetsDesc: "Save recurring collaborator devices for quick 1-click dispatch.",
+      peerPresetsTitle: "Frequent Devices",
+      peerPresetsDesc: "Save frequent devices for quick selection.",
       addPeerBtn: "Add Peer",
       peerAliasLabel: "Peer Alias",
       peerNotesLabel: "Notes (Optional)",
-      transferHistoryTitle: "Transfer Session Log",
+      transferHistoryTitle: "Transfer History",
       filterAll: "All",
       filterSend: "Sent",
       filterReceive: "Received",
       searchPlaceholder: "Search by filename or codephrase...",
       clearHistoryBtn: "Clear History",
       noHistoryYet: "No transfer sessions recorded yet.",
+      currentAliasLabel: "Current device alias",
+      groupSecretPlaceholder: "Shared secret (≥ 6 chars)",
+      groupValidationError: "Enter a group name and a shared secret of at least 6 characters.",
+      groupEmpty: "No groups yet. Add one so your team shares a codephrase that rotates every month.",
+      groupRotatesLabel: "Rotates:",
+      groupFingerprintLabel: "FP",
+      groupDeriving: "Deriving…",
+      searchPeersPlaceholder: "Search peers…",
+      searchPeersAria: "Search saved peers",
+      editPeerTitle: "Edit saved peer",
+      addPeerTitle: "Add saved peer",
+      profileSelectAria: "Preferred relay profile",
+      profileDefaultOption: "Profile: Default",
+      profilePublicOption: "Public Croc Relays",
+      profileLocalOption: "Local Dual-Relay Lab",
+      quickSendBtn: "Quick send",
+      lastSeenPrefix: "Last seen:",
+      noPeersMatch: "No saved peers match your search.",
+      noPeersYet: "No saved peers yet. Save frequent devices for quick selection.",
+      peerAliasError: "Please enter a device alias.",
+      peerUpdatedPrefix: "Updated peer",
+      peerSavedPrefix: "Saved peer",
+      searchHistoryAria: "Search transfer history",
+      colDirectionPayload: "Direction & Payload",
+      colProtocolVerify: "Protocol & Check",
+      colTimestamp: "Time",
+      modeDualRelay: "Enhanced Dual-Relay",
+      modeManifest: "Enhanced Manifest",
+      failoverTriggeredTag: "Failover triggered",
+      resumedChunksTag: "Resumed",
+      freshTransferTag: "Fresh transfer",
+      badgeLocalLab: "Local Lab",
+      badgePublic: "Public",
     },
     inspector: {
-      title: "Real-Time Protocol Inspector",
-      subtitle: "Monitor live cryptographic handshake milestones, chunk distribution, and throughput",
-      pakeHandshake: "PAKE / ECDH Handshake Milestones",
-      chunkGrid: "Concurrent Chunk Distribution Matrix",
-      throughputGraph: "Live Throughput Graph",
-      eventLog: "Detailed Event Stream",
+      title: "Live Protocol Inspector",
+      subtitle: "Watch PAKE handshake steps, chunk lanes, and transfer speed",
+      pakeHandshake: "PAKE Handshake (SPAKE2 P-256)",
+      chunkGrid: "Chunk Allocation Map",
+      throughputGraph: "Throughput Graph",
+      eventLog: "Event Log",
       exportLogBtn: "Export Log",
       legendAlpha: "Relay Alpha (Even)",
       legendBeta: "Relay Beta (Odd)",
@@ -745,24 +1283,65 @@ export const DICTIONARY: Record<Locale, Translations> = {
       legendResumed: "Cached from Resume DB",
       legendFailover: "Failover to Beta",
       legendPending: "Pending",
+      liveEngineHint: "Live engine stream",
+      statusRunning: "Active",
+      statusDone: "Idle",
+      exportShortBtn: "Export",
+      resetAria: "Reset inspector",
+      sectionHandshake: "1. E2E Handshake",
+      handshakeTag: "PAKE P-256",
+      sectionChunks: "2. Chunk Allocation Map",
+      chunksEmpty: "No chunks yet. Start a transfer to watch even/odd lane routing.",
+      sectionThroughput: "3. Live Throughput",
+      throughputEmpty: "Speed graph renders while data is flowing",
+      sectionEvents: "4. Event Log",
+      eventsEmpty: "Waiting for PAKE handshake, resume cache, and failover events.",
+      pakeSteps: {
+        room: "Join relay room",
+        pake: "PAKE key exchange (SPAKE2 P-256)",
+        hkdf: "Derive session key (HKDF-SHA-256)",
+        confirm: "Mutual key confirmation (HMAC)",
+        stream: "Encrypted stream (AES-256-GCM)",
+      },
+      busEvents: {
+        sendStarted: "Send session started",
+        receiveStarted: "Receive session started",
+        sessionComplete: "Transfer completed",
+        sessionError: "Transfer failed",
+      },
+      chunkTitles: {
+        pending: "Pending dispatch",
+        alpha: "Streaming via Relay Alpha (Even)",
+        beta: "Streaming via Relay Beta (Odd)",
+        verified: "Verified SHA-256 / XXH64",
+        resumed: "Skipped — Cached in IndexedDB",
+        failover: "Failover — Rerouted from Alpha to Beta",
+      },
     },
     docs: {
-      title: "Developer Hub & Technical Documentation",
-      subtitle: "Networking fundamentals, 1-codebase architecture, and interactive demo testbed",
-      tabNetworking: "Networking Guide",
-      tabArchitecture: "Codebase Architecture",
-      tabDemo: "Evaluation & Demo",
-      downloadsTitle: "Cross-Platform Downloads",
-      pwaTitle: "Progressive Web App (Recommended)",
-      androidTitle: "Android Package (.apk)",
-      desktopTitle: "Desktop Package (.exe / .dmg)",
-      exportReportBtn: "Export Report",
-      interactiveDemoTitle: "Interactive Live Demo Runners",
+      title: "Learn & Install",
+      subtitle: "How CrocFlow encrypts and transfers files over the network, explained simply.",
+      tabNetworking: "How It Works",
+      tabArchitecture: "Code Map",
+      tabDemo: "Live Sandbox",
+      downloadsTitle: "Install & CLI Interop",
+      pwaTitle: "Web App (PWA)",
+      androidTitle: "Android (.apk)",
+      desktopTitle: "Desktop",
+      exportReportBtn: "Export Log",
+      interactiveDemoTitle: "Live WebSocket Sandbox (/ws-dual)",
       runFailoverDemoBtn: "Run Failover",
       runResumeDemoBtn: "Run Resume",
       severAlphaBtn: "Sever Alpha",
-      demoRunning: "Running live demonstration...",
-      demoSuccess: "Live demonstration completed successfully!",
+      demoRunning: "Running sandbox...",
+      demoSuccess: "Sandbox finished!",
+      sandboxBadge: "Live WebSocket Sandbox (/ws-dual)",
+      sandboxNote: "Isolated sandbox — does not add entries to your real Transfer History.",
+      stopDemoBtn: "Stop",
+      cliInteropTitle: "Works with croc CLI",
+      cliInteropBody: "Choose Standard Croc v11 mode when sending or receiving to interoperate directly with the upstream croc CLI on Linux, macOS, and Windows:",
+      pwaCardDesc: "Install straight from Chrome, Edge, or Safari to launch full-screen and keep this guide available offline.",
+      installSectionTitle: "Install App & Use with croc CLI",
     },
     modeSelector: {
       ariaLabel: "Protocol mode",
@@ -770,13 +1349,13 @@ export const DICTIONARY: Record<Locale, Translations> = {
       enhancedTab: "Enhanced (CrocFlow)",
       compareTitle: "Transfer Protocol Comparison",
       standardTitle: "Standard Croc v11 (CLI Compatible)",
-      standardPoint1: "100% interoperable with official croc CLI and getcroc.com.",
-      standardPoint2: "PAKE P-256 cryptographic handshake + AES-GCM single stream.",
-      standardPoint3: "Ideal for terminal users or systems running upstream Go CLI.",
+      standardPoint1: "Directly interoperable with official croc CLI and getcroc.com.",
+      standardPoint2: "PAKE (SPAKE2 P-256) handshake + AES-256-GCM over a single stream.",
+      standardPoint3: "Best when exchanging files with terminal users running upstream croc CLI.",
       enhancedTitle: "Enhanced CrocFlow (Dual-Relay + Resume)",
-      enhancedPoint1: "Concurrent Dual-Relay: Even chunks on Relay Alpha, odd chunks on Relay Beta for multiplexed bandwidth.",
-      enhancedPoint2: "Active Failover: If Relay Alpha disconnects, in-flight chunks dynamically migrate to Relay Beta.",
-      enhancedPoint3: "Delta Resume via IndexedDB: Skips verified SHA-256 chunks after reconnecting.",
+      enhancedPoint1: "Dual-Relay lanes: even chunks on Relay Alpha, odd chunks on Relay Beta.",
+      enhancedPoint2: "Automatic Failover: if Relay Alpha disconnects, pending chunks switch to Relay Beta.",
+      enhancedPoint3: "Delta Resume via IndexedDB: skips verified SHA-256 chunks after reconnecting.",
       understoodBtn: "Got it",
       compareBtnTitle: "Compare protocol modes",
       closeBtn: "Close",
@@ -802,8 +1381,8 @@ export const DICTIONARY: Record<Locale, Translations> = {
       switchBtn: "Switch Relay",
       switchToLocalTitle: "Switch to Local Dual-Relay Lab",
       switchToPublicTitle: "Switch to Public Croc Relays",
-      standardLocalNoticeTitle: "Notice when using Standard Croc v11 with Local Dual-Relay Lab:",
-      standardLocalNoticeBody: "Enhanced Mode is optimized for the Local Dual-Relay Lab via /ws-dual (operating completely offline/LAN without requiring internet TCP exposure). Under Standard Croc v11, traffic routes through the local bridge but remains dependent on relay TCP port forwarding. Enhanced CrocFlow is recommended for offline lab environments.",
+      standardLocalNoticeTitle: "Using Standard Croc v11 with Local Dual-Relay Lab:",
+      standardLocalNoticeBody: "Enhanced mode runs directly over /ws-dual in LAN/offline mode; Standard Croc v11 still opens TCP sockets to public relay ports.",
     },
   },
 };

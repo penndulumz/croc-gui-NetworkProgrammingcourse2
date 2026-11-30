@@ -1,10 +1,12 @@
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const androidRoot = path.join(root, "android");
 const javaRoot = path.join(androidRoot, "app", "src", "main", "java");
+const resSourceDir = path.join(root, "native", "android", "res");
+const resTargetDir = path.join(androidRoot, "app", "src", "main", "res");
 const wrapperPropertiesPath = path.join(androidRoot, "gradle", "wrapper", "gradle-wrapper.properties");
 const wrapperProperties = await readFile(wrapperPropertiesPath, "utf8");
 if (!/^distributionUrl=.*$/m.test(wrapperProperties)) {
@@ -47,6 +49,17 @@ if (!activity.includes("CrocDirectTcpBridge")) {
   if (!classPattern.test(activity)) throw new Error("Could not locate the generated MainActivity class declaration");
   activity = activity.replace(classPattern, `$1\n  @Override\n  public void onCreate(android.os.Bundle savedInstanceState) {\n    super.onCreate(savedInstanceState);\n    getBridge().getWebView().addJavascriptInterface(new CrocDirectTcpBridge(getBridge().getWebView()), "CrocDirectTcp");\n  }`);
   await writeFile(activityPath, activity);
+}
+
+try {
+  const resStat = await stat(resSourceDir);
+  if (resStat.isDirectory()) {
+    await mkdir(resTargetDir, { recursive: true });
+    await cp(resSourceDir, resTargetDir, { recursive: true, force: true });
+    console.log("Copied CrocFlow Android launcher icons and adaptive resources.");
+  }
+} catch {
+  // Ignore when native/android/res is absent
 }
 
 console.log("Installed CrocFlow Android direct TCP transport.");

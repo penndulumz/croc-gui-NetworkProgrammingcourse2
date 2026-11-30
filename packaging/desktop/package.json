@@ -1,7 +1,7 @@
 {
   "name": "crocflow-desktop",
   "version": "1.0.0",
-  "description": "CrocFlow Desktop — Trình truyền tệp mã hóa E2E đa nền tảng kèm Embedded Bridge & Dual-Relay Lab",
+  "description": "CrocFlow Desktop — Cross-platform encrypted file transfer with embedded bridge",
   "main": "main.mjs",
   "private": true,
   "scripts": {
@@ -19,6 +19,7 @@
   "build": {
     "appId": "app.crocflow.desktop",
     "productName": "CrocFlow",
+    "icon": "build/icon.png",
     "directories": {
       "output": "../../release/desktop"
     },
@@ -26,19 +27,26 @@
       "main.mjs",
       "preload.mjs",
       "server.mjs",
+      "build/icon.png",
+      "build/icon.ico",
       "dist/**/*"
     ],
     "asarUnpack": [
       "server.mjs",
+      "build/icon.png",
+      "build/icon.ico",
       "dist/**/*"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": ["nsis", "portable"]
     },
     "mac": {
+      "icon": "build/icon-1024.png",
       "target": ["dmg"]
     },
     "linux": {
+      "icon": "build/icon.png",
       "target": ["AppImage"]
     }
   }

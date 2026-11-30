@@ -13,6 +13,15 @@ const appDir = app.isPackaged
   : __dirname;
 const serverEntry = path.join(appDir, "server.mjs");
 const distDir = path.join(appDir, "dist");
+const windowIconPath = (() => {
+  const preferred =
+    process.platform === "win32"
+      ? path.join(appDir, "build", "icon.ico")
+      : path.join(appDir, "build", "icon.png");
+  if (fs.existsSync(preferred)) return preferred;
+  const fallback = path.join(appDir, "build", "icon.png");
+  return fs.existsSync(fallback) ? fallback : undefined;
+})();
 
 let bridgeProcess = null;
 let bridgeReady = null;
@@ -156,7 +165,8 @@ async function createWindow() {
     height: 840,
     minWidth: 390,
     minHeight: 680,
-    title: "CrocFlow — Truyền tệp mã hóa E2E",
+    title: "CrocFlow",
+    ...(windowIconPath ? { icon: windowIconPath } : {}),
     webPreferences: {
       preload: path.resolve(__dirname, "preload.mjs"),
       contextIsolation: true,

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { BitFigure } from "./BitMascot";
 import {
   ArrowDownLeft,
   ArrowUpRight,
   CalendarClock,
   Check,
   Edit2,
+  Globe,
   History,
   KeyRound,
   Plus,
@@ -125,11 +125,7 @@ export function HistoryGroupView({
     const name = groupName.trim();
     const seed = groupSecret.trim();
     if (!name || seed.length < 6) {
-      setGroupError(
-        locale === "vi"
-          ? "Cần nhập tên nhóm và khóa gốc tối thiểu 6 ký tự."
-          : "Please provide a group name and master secret with at least 6 characters.",
-      );
+      setGroupError(t.history.groupValidationError);
       return;
     }
     const next: GroupPassphraseRecord[] = [
@@ -160,7 +156,7 @@ export function HistoryGroupView({
     setPeerError(null);
     const cleanAlias = peerAliasInput.trim();
     if (!cleanAlias) {
-      setPeerError(locale === "vi" ? "Vui lòng nhập tên thiết bị / bí danh." : "Please provide a device alias.");
+      setPeerError(t.history.peerAliasError);
       return;
     }
 
@@ -178,8 +174,8 @@ export function HistoryGroupView({
     setEditingPeerId(null);
     setPeerSuccess(
       editingPeerId
-        ? (locale === "vi" ? `Đã cập nhật thiết bị "${saved.alias}".` : `Updated peer "${saved.alias}".`)
-        : (locale === "vi" ? `Đã lưu thiết bị "${saved.alias}" vào danh sách thường gặp.` : `Saved peer "${saved.alias}" to frequent presets.`),
+        ? `${t.history.peerUpdatedPrefix} "${saved.alias}".`
+        : `${t.history.peerSavedPrefix} "${saved.alias}".`,
     );
     setTimeout(() => setPeerSuccess(null), 2500);
   };
@@ -246,10 +242,10 @@ export function HistoryGroupView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--cf-text)]">
           {t.history.title}
         </h1>
-        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="mt-1 text-sm text-[var(--cf-text-muted)]">
           {t.history.subtitle}
         </p>
       </div>
@@ -257,25 +253,25 @@ export function HistoryGroupView({
       {/* Device Alias + Monthly Group Passphrase Row */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Device Alias Card */}
-        <section className="rounded-2xl border border-zinc-200/80 bg-white p-5 lg:col-span-5 shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/60">
+        <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5 lg:col-span-5">
           <div className="flex items-center gap-2.5">
-            <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cf-surface-muted)] text-[var(--cf-text)]">
               <Smartphone className="h-4 w-4" aria-hidden="true" />
             </div>
-            <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            <h2 className="font-display text-sm font-semibold text-[var(--cf-text)]">
               {t.history.deviceAliasTitle}
             </h2>
           </div>
-          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+          <p className="mt-2 text-xs leading-relaxed text-[var(--cf-text-muted)]">
             {t.history.deviceAliasHint}
           </p>
           <form onSubmit={handleSaveAlias} className="mt-4 space-y-3">
             <div>
               <label
                 htmlFor="device-alias-input"
-                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                className="block text-xs font-semibold text-[var(--cf-text)]"
               >
-                {locale === "vi" ? "Tên thiết bị hiện tại" : "Current Device Alias"}
+                {t.history.currentAliasLabel}
               </label>
               <input
                 id="device-alias-input"
@@ -283,16 +279,16 @@ export function HistoryGroupView({
                 maxLength={48}
                 value={aliasDraft}
                 onChange={(e) => setAliasDraft(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:bg-white focus:outline-hidden dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-100 dark:focus:border-zinc-100"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface-muted)] px-3 text-xs text-[var(--cf-text)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] focus:bg-[var(--cf-surface)] transition-colors"
               />
             </div>
             <button
               type="submit"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition-all"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--cf-primary)] px-4 py-2 text-xs font-semibold text-[var(--cf-on-primary)] hover:bg-[var(--cf-primary-hover)] transition-colors"
             >
               {aliasSaved ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-emerald-400 dark:text-emerald-600" aria-hidden="true" />
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.common.saved}</span>
                 </>
               ) : (
@@ -303,58 +299,74 @@ export function HistoryGroupView({
         </section>
 
         {/* Monthly Rotating Group Passphrase Card */}
-        <section className="rounded-2xl border border-zinc-200/80 bg-white p-5 lg:col-span-7 shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/60">
+        <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cf-surface-muted)] text-[var(--cf-text)]">
                 <KeyRound className="h-4 w-4" aria-hidden="true" />
               </div>
-              <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <h2 className="font-display text-sm font-semibold text-[var(--cf-text)]">
                 {t.history.groupPassphraseTitle}
               </h2>
             </div>
-            <span className="inline-flex items-center gap-1 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+            <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-[var(--cf-text-muted)]">
               <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
               {currentPeriod}
             </span>
           </div>
-          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+          <p className="mt-2 text-xs leading-relaxed text-[var(--cf-text-muted)]">
             {t.history.groupPassphraseDesc}
           </p>
 
-          <form onSubmit={handleAddGroup} className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            <input
-              type="text"
-              aria-label={t.history.groupNameLabel}
-              value={groupName}
-              onChange={(e) => setGroupName(e.target.value)}
-              placeholder={t.history.groupNameLabel}
-              className="min-h-[40px] rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:bg-white focus:outline-hidden dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-100 dark:focus:border-zinc-100"
-            />
-            <input
-              type="password"
-              aria-label={t.history.groupSecretLabel}
-              value={groupSecret}
-              onChange={(e) => setGroupSecret(e.target.value)}
-              placeholder={locale === "vi" ? "Khóa gốc (≥ 6 ký tự)" : "Master Secret (≥ 6 chars)"}
-              className="min-h-[40px] rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:bg-white focus:outline-hidden dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-100 dark:focus:border-zinc-100"
-            />
+          <form onSubmit={handleAddGroup} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+            <div>
+              <label
+                htmlFor="group-name-input"
+                className="block text-xs font-semibold text-[var(--cf-text)]"
+              >
+                {t.history.groupNameLabel}
+              </label>
+              <input
+                id="group-name-input"
+                type="text"
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+                placeholder={t.history.groupNameLabel}
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface-muted)] px-3 text-xs text-[var(--cf-text)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] focus:bg-[var(--cf-surface)] transition-colors"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="group-secret-input"
+                className="block text-xs font-semibold text-[var(--cf-text)]"
+              >
+                {t.history.groupSecretLabel}
+              </label>
+              <input
+                id="group-secret-input"
+                type="password"
+                value={groupSecret}
+                onChange={(e) => setGroupSecret(e.target.value)}
+                placeholder={t.history.groupSecretPlaceholder}
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface-muted)] px-3 text-xs text-[var(--cf-text)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] focus:bg-[var(--cf-surface)] transition-colors"
+              />
+            </div>
             <button
               type="submit"
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition-all"
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[var(--cf-primary)] px-4 py-2 text-xs font-semibold text-[var(--cf-on-primary)] hover:bg-[var(--cf-primary-hover)] transition-colors"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>{t.history.newGroupBtn}</span>
             </button>
           </form>
           {groupError && (
-            <p role="alert" className="mt-2 text-xs text-rose-600 dark:text-rose-400 font-semibold">
+            <p role="alert" className="mt-2 text-xs font-semibold text-[var(--cf-danger)]">
               {groupError}
             </p>
           )}
 
           {groups.length > 0 ? (
-            <ul className="mt-4 divide-y divide-zinc-100 rounded-xl border border-zinc-200/80 dark:divide-zinc-800/80 dark:border-zinc-800/80">
+            <ul className="mt-4 divide-y divide-[var(--cf-border)] rounded-xl border border-[var(--cf-border)]">
               {groups.map((g) => {
                 const derived = derivedMap[g.id];
                 return (
@@ -363,32 +375,32 @@ export function HistoryGroupView({
                     className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
                   >
                     <div className="min-w-0">
-                      <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                      <div className="font-semibold text-[var(--cf-text)]">
                         {g.groupName}
                       </div>
-                      <div className="mt-0.5 font-mono font-bold text-zinc-900 dark:text-zinc-100">
-                        {derived ? derived.codephrase : (locale === "vi" ? "Đang dẫn xuất…" : "Deriving...")}
+                      <div className="mt-0.5 font-mono font-bold text-[var(--cf-text)]">
+                        {derived ? derived.codephrase : t.history.groupDeriving}
                       </div>
                       {derived && (
-                        <div className="mt-0.5 text-[11px] text-zinc-500 font-mono">
-                          {locale === "vi" ? `Đổi mã: ${derived.nextRotationDate} · Vân tay ${derived.fingerprint}` : `Rotates: ${derived.nextRotationDate} · FP: ${derived.fingerprint}`}
+                        <div className="mt-0.5 font-mono text-xs tabular-nums text-[var(--cf-text-muted)]">
+                          {t.history.groupRotatesLabel} {derived.nextRotationDate} · {t.history.groupFingerprintLabel}: {derived.fingerprint}
                         </div>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       {derived && (
                         <>
                           <button
                             type="button"
                             onClick={() => onUseCodeForSend(derived.codephrase)}
-                            className="min-h-[34px] rounded-xl border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all"
+                            className="min-h-[38px] rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] transition-colors"
                           >
                             {t.history.useForSendBtn}
                           </button>
                           <button
                             type="button"
                             onClick={() => onUseCodeForReceive(derived.codephrase)}
-                            className="min-h-[34px] rounded-xl border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all"
+                            className="min-h-[38px] rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] transition-colors"
                           >
                             {t.history.useForReceiveBtn}
                           </button>
@@ -397,10 +409,10 @@ export function HistoryGroupView({
                       <button
                         type="button"
                         onClick={() => handleRemoveGroup(g.id)}
-                        aria-label={`Remove group ${g.groupName}`}
-                        className="flex h-[34px] w-[34px] items-center justify-center rounded-xl text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 transition-colors"
+                        aria-label={`${t.common.delete} ${g.groupName}`}
+                        className="flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[var(--cf-border)] text-[var(--cf-text-muted)] hover:bg-[var(--cf-danger-soft)] hover:text-[var(--cf-danger)] transition-colors"
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   </li>
@@ -408,27 +420,25 @@ export function HistoryGroupView({
               })}
             </ul>
           ) : (
-            <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
-              {locale === "vi"
-                ? "Chưa có Passphrase nhóm nào. Tạo một nhóm để chia sẻ tệp định kỳ mà không phải đọc lại mã mỗi lần gửi."
-                : "No group passphrases created yet. Create one to derive synchronized monthly transfer codes with collaborators."}
+            <p className="mt-4 text-xs text-[var(--cf-text-muted)]">
+              {t.history.groupEmpty}
             </p>
           )}
         </section>
       </div>
 
       {/* Frequent Peer Presets Management Section */}
-      <section className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/60">
+      <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cf-surface-muted)] text-[var(--cf-text)]">
               <Users className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <h2 className="font-display text-sm font-semibold text-[var(--cf-text)]">
                 {t.history.peerPresetsTitle}
               </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="text-xs text-[var(--cf-text-muted)]">
                 {t.history.peerPresetsDesc}
               </p>
             </div>
@@ -437,103 +447,126 @@ export function HistoryGroupView({
           {peers.length > 0 && (
             <div className="relative">
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--cf-text-muted)]"
                 aria-hidden="true"
               />
               <input
                 type="search"
                 value={peerSearchQuery}
                 onChange={(e) => setPeerSearchQuery(e.target.value)}
-                placeholder={locale === "vi" ? "Tìm thiết bị…" : "Search peers..."}
-                aria-label="Search peers"
-                className="min-h-[36px] w-48 rounded-xl border border-zinc-200 bg-zinc-50/70 pl-8 pr-3 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-100 focus:border-zinc-900 dark:focus:border-zinc-100 focus:outline-hidden"
+                placeholder={t.history.searchPeersPlaceholder}
+                aria-label={t.history.searchPeersAria}
+                className="min-h-[38px] w-52 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface-muted)] pl-9 pr-3 text-xs text-[var(--cf-text)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] focus:bg-[var(--cf-surface)] transition-colors"
               />
             </div>
           )}
         </div>
 
         {/* Add / Edit Peer Form */}
-        <form onSubmit={handleSavePeer} className="mt-4 rounded-xl border border-zinc-100 bg-zinc-50/70 p-4 dark:border-zinc-800/80 dark:bg-zinc-950/40">
-          <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-            {editingPeerId
-              ? (locale === "vi" ? "Chỉnh sửa thông tin thiết bị" : "Edit Saved Peer")
-              : (locale === "vi" ? "Thêm thiết bị quen thuộc mới" : "Add New Frequent Peer")}
+        <form
+          onSubmit={handleSavePeer}
+          className="mt-4 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4"
+        >
+          <div className="text-xs font-semibold text-[var(--cf-text)]">
+            {editingPeerId ? t.history.editPeerTitle : t.history.addPeerTitle}
           </div>
 
-          <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-            <div className="sm:col-span-5">
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+            <div className="sm:col-span-4">
+              <label
+                htmlFor="peer-alias-input"
+                className="block text-xs font-semibold text-[var(--cf-text)]"
+              >
+                {t.history.peerAliasLabel}
+              </label>
               <input
+                id="peer-alias-input"
                 type="text"
                 maxLength={48}
                 value={peerAliasInput}
                 onChange={(e) => setPeerAliasInput(e.target.value)}
                 placeholder={t.history.peerAliasLabel}
-                aria-label={t.history.peerAliasLabel}
-                className="min-h-[38px] w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-hidden dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-100"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3 text-xs text-[var(--cf-text)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] transition-colors"
               />
             </div>
 
             <div className="sm:col-span-3">
+              <label
+                htmlFor="peer-profile-select"
+                className="block text-xs font-semibold text-[var(--cf-text)]"
+              >
+                {t.history.profileSelectAria}
+              </label>
               <select
+                id="peer-profile-select"
                 value={peerProfileInput}
                 onChange={(e) =>
                   setPeerProfileInput(e.target.value as "default" | RelayProfileMode)
                 }
-                aria-label="Preferred Relay Profile"
-                className="min-h-[38px] w-full rounded-xl border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-hidden dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-100"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-2.5 text-xs text-[var(--cf-text)] focus:border-[var(--cf-primary)] transition-colors"
               >
-                <option value="default">{locale === "vi" ? "Hồ sơ: Mặc định" : "Profile: Default"}</option>
-                <option value="public">🌐 Public Croc Relays</option>
-                <option value="local-lab">⚡ Local Dual-Relay Lab</option>
+                <option value="default">{t.history.profileDefaultOption}</option>
+                <option value="public">{t.history.profilePublicOption}</option>
+                <option value="local-lab">{t.history.profileLocalOption}</option>
               </select>
             </div>
 
-            <div className="sm:col-span-4 flex items-center gap-2">
-              <input
-                type="text"
-                maxLength={64}
-                value={peerNotesInput}
-                onChange={(e) => setPeerNotesInput(e.target.value)}
-                placeholder={t.history.peerNotesLabel}
-                aria-label={t.history.peerNotesLabel}
-                className="min-h-[38px] w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-hidden dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-100"
-              />
-              <button
-                type="submit"
-                className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition-all"
-              >
-                {editingPeerId ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t.common.save}</span>
-                  </>
-                ) : (
-                  <>
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t.history.addPeerBtn}</span>
-                  </>
-                )}
-              </button>
-              {editingPeerId && (
-                <button
-                  type="button"
-                  onClick={handleCancelEditPeer}
-                  className="inline-flex min-h-[38px] shrink-0 items-center rounded-xl border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-colors"
+            <div className="sm:col-span-5 flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="min-w-0 flex-1">
+                <label
+                  htmlFor="peer-notes-input"
+                  className="block text-xs font-semibold text-[var(--cf-text)]"
                 >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t.common.cancel}</span>
+                  {t.history.peerNotesLabel}
+                </label>
+                <input
+                  id="peer-notes-input"
+                  type="text"
+                  maxLength={64}
+                  value={peerNotesInput}
+                  onChange={(e) => setPeerNotesInput(e.target.value)}
+                  placeholder={t.history.peerNotesLabel}
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3 text-xs text-[var(--cf-text)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] transition-colors"
+                />
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--cf-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--cf-on-primary)] hover:bg-[var(--cf-primary-hover)] transition-colors"
+                >
+                  {editingPeerId ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t.common.save}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t.history.addPeerBtn}</span>
+                    </>
+                  )}
                 </button>
-              )}
+                {editingPeerId && (
+                  <button
+                    type="button"
+                    onClick={handleCancelEditPeer}
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3 py-2 text-xs font-medium text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t.common.cancel}</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
           {peerError && (
-            <p role="alert" className="mt-2 text-xs text-rose-600 dark:text-rose-400 font-semibold">
+            <p role="alert" className="mt-2 text-xs font-semibold text-[var(--cf-danger)]">
               {peerError}
             </p>
           )}
           {peerSuccess && (
-            <p role="status" className="mt-2 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+            <p role="status" className="mt-2 text-xs font-semibold text-[var(--cf-success)]">
               {peerSuccess}
             </p>
           )}
@@ -541,89 +574,92 @@ export function HistoryGroupView({
 
         {/* Existing Peers List */}
         {filteredPeers.length > 0 ? (
-          <ul className="mt-4 divide-y divide-zinc-100 rounded-xl border border-zinc-200/80 dark:divide-zinc-800/80 dark:border-zinc-800/80">
+          <ul className="mt-4 divide-y divide-[var(--cf-border)] rounded-xl border border-[var(--cf-border)]">
             {filteredPeers.map((p) => (
               <li
                 key={p.id}
                 className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Smartphone className="h-4 w-4 text-zinc-600 dark:text-zinc-400" aria-hidden="true" />
-                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Smartphone className="h-4 w-4 shrink-0 text-[var(--cf-text-muted)]" aria-hidden="true" />
+                    <span className="font-semibold text-[var(--cf-text)]">
                       {p.alias}
                     </span>
                     {p.preferredRelayProfile && (
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
                           p.preferredRelayProfile === "local-dual" ||
                           p.preferredRelayProfile === "local-lab"
-                            ? "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 border border-zinc-300/40"
-                            : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                            ? "border border-[var(--cf-info)]/30 bg-[var(--cf-info-soft)] text-[var(--cf-info)]"
+                            : "border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] text-[var(--cf-text-muted)]"
                         }`}
                       >
                         {p.preferredRelayProfile === "local-dual" ||
                         p.preferredRelayProfile === "local-lab" ? (
                           <>
-                            <Zap className="h-2.5 w-2.5" aria-hidden="true" />
-                            Local Lab
+                            <Zap className="h-3 w-3" aria-hidden="true" />
+                            <span>{t.history.badgeLocalLab}</span>
                           </>
                         ) : (
-                          "🌐 Public"
+                          <>
+                            <Globe className="h-3 w-3" aria-hidden="true" />
+                            <span>{t.history.badgePublic}</span>
+                          </>
                         )}
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-zinc-500">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--cf-text-muted)]">
                     {p.notes && <span>{p.notes}</span>}
-                    <span>{locale === "vi" ? `Lần cuối: ${formatDate(p.lastSeen)}` : `Last seen: ${formatDate(p.lastSeen)}`}</span>
+                    <span className="tabular-nums">
+                      {t.history.lastSeenPrefix} {formatDate(p.lastSeen)}
+                    </span>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => handleQuickSend(p)}
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-zinc-900 px-3 py-1 text-xs font-semibold text-white hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white shadow-xs transition-all"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--cf-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--cf-on-primary)] hover:bg-[var(--cf-primary-hover)] transition-colors"
                   >
-                    <Send className="h-3 w-3" aria-hidden="true" />
-                    <span>{locale === "vi" ? "Gửi nhanh" : "Quick Send"}</span>
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t.history.quickSendBtn}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleStartEditPeer(p)}
-                    aria-label={`Edit ${p.alias}`}
-                    className="flex h-[34px] w-[34px] items-center justify-center rounded-xl border border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-colors"
+                    aria-label={`${t.history.editPeerTitle}: ${p.alias}`}
+                    className="flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] transition-colors"
                   >
-                    <Edit2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Edit2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeletePeer(p.id)}
-                    aria-label={`Delete ${p.alias}`}
-                    className="flex h-[34px] w-[34px] items-center justify-center rounded-xl text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 transition-colors"
+                    aria-label={`${t.common.delete} ${p.alias}`}
+                    className="flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[var(--cf-border)] text-[var(--cf-text-muted)] hover:bg-[var(--cf-danger-soft)] hover:text-[var(--cf-danger)] transition-colors"
                   >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
-            {peerSearchQuery
-              ? (locale === "vi" ? `Không tìm thấy thiết bị nào khớp với "${peerSearchQuery}".` : `No peers found matching "${peerSearchQuery}".`)
-              : (locale === "vi" ? "Chưa lưu thiết bị nào. Thêm các thiết bị thường xuyên chuyển tệp để gửi một chạm dễ dàng." : "No saved peers yet. Save recurring collaborator devices for quick 1-click dispatch.")}
+          <p className="mt-4 text-xs text-[var(--cf-text-muted)]">
+            {peerSearchQuery ? t.history.noPeersMatch : t.history.noPeersYet}
           </p>
         )}
       </section>
 
       {/* Transfer History Table */}
-      <section className="overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/60">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 px-5 py-3.5 dark:border-zinc-800/80">
+      <section className="overflow-hidden rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cf-border)] px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <History className="h-4 w-4 text-zinc-600 dark:text-zinc-400" aria-hidden="true" />
-            <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            <History className="h-4 w-4 text-[var(--cf-text-muted)]" aria-hidden="true" />
+            <h2 className="font-display text-sm font-semibold tabular-nums text-[var(--cf-text)]">
               {t.history.transferHistoryTitle} ({filteredHistory.length})
             </h2>
           </div>
@@ -631,29 +667,30 @@ export function HistoryGroupView({
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--cf-text-muted)]"
                 aria-hidden="true"
               />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search transfer history"
+                aria-label={t.history.searchHistoryAria}
                 placeholder={t.history.searchPlaceholder}
-                className="min-h-[36px] rounded-xl border border-zinc-200 bg-zinc-50/70 pl-8 pr-3 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-100 focus:border-zinc-900 dark:focus:border-zinc-100 focus:outline-hidden"
+                className="min-h-[38px] rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface-muted)] pl-9 pr-3 text-xs text-[var(--cf-text)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] focus:bg-[var(--cf-surface)] transition-colors"
               />
             </div>
 
-            <div className="inline-flex rounded-xl border border-zinc-200 p-0.5 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/70">
+            <div className="inline-flex rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-0.5">
               {(["all", "send", "receive"] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
+                  aria-pressed={directionFilter === f}
                   onClick={() => setDirectionFilter(f)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  className={`min-h-[36px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
                     directionFilter === f
-                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs"
-                      : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                      ? "bg-[var(--cf-primary)] text-[var(--cf-on-primary)]"
+                      : "text-[var(--cf-text-muted)] hover:text-[var(--cf-text)]"
                   }`}
                 >
                   {f === "all" ? t.history.filterAll : f === "send" ? t.history.filterSend : t.history.filterReceive}
@@ -666,13 +703,13 @@ export function HistoryGroupView({
                 <button
                   type="button"
                   onClick={() => setConfirmClear(true)}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-300 transition-colors"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--cf-danger)]/40 px-3 py-1.5 text-xs font-semibold text-[var(--cf-danger)] hover:bg-[var(--cf-danger-soft)] transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.history.clearHistoryBtn}</span>
                 </button>
               ) : (
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -680,14 +717,14 @@ export function HistoryGroupView({
                       onRefreshHistory();
                       setConfirmClear(false);
                     }}
-                    className="min-h-[36px] rounded-xl bg-rose-600 px-3 py-1 text-xs font-semibold text-white shadow-xs"
+                    className="min-h-[38px] rounded-xl bg-[var(--cf-danger)] px-3 py-1.5 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors"
                   >
                     {t.common.confirm}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmClear(false)}
-                    className="min-h-[36px] rounded-xl border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:text-zinc-300"
+                    className="min-h-[38px] rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3 py-1.5 text-xs font-medium text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] transition-colors"
                   >
                     {t.common.cancel}
                   </button>
@@ -697,66 +734,73 @@ export function HistoryGroupView({
         </div>
 
         {filteredHistory.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 px-5 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-            <BitFigure
-              svgClassName="w-36"
-              caption={locale === "vi" ? "Bit ngồi đây chờ bạn." : "Bit is waiting for you."}
-            />
-            <p className="max-w-[44ch]">{t.history.noHistoryYet}</p>
+          <div className="p-5">
+            <div className="flex flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-[var(--cf-border)] bg-[var(--cf-surface-muted)] px-5 py-8 text-center">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] text-[var(--cf-text-muted)]">
+                <History className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <p className="max-w-[44ch] text-xs font-medium text-[var(--cf-text-muted)]">
+                {t.history.noHistoryYet}
+              </p>
+            </div>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-zinc-200/80 bg-zinc-50/70 text-zinc-500 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:text-zinc-400">
-                  <th className="px-5 py-3 font-semibold">{locale === "vi" ? "Hướng & Nội dung" : "Direction & Payload"}</th>
-                  <th className="hidden px-5 py-3 font-semibold md:table-cell">{locale === "vi" ? "Giao thức & Xác thực" : "Protocol & Verification"}</th>
+                <tr className="border-b border-[var(--cf-border)] bg-[var(--cf-surface-muted)] text-[var(--cf-text-muted)]">
+                  <th className="px-5 py-3 font-semibold">{t.history.colDirectionPayload}</th>
+                  <th className="hidden px-5 py-3 font-semibold md:table-cell">
+                    {t.history.colProtocolVerify}
+                  </th>
                   <th className="px-5 py-3 font-semibold whitespace-nowrap">{t.common.bytes}</th>
-                  <th className="hidden px-5 py-3 font-semibold sm:table-cell whitespace-nowrap">{locale === "vi" ? "Thời gian" : "Timestamp"}</th>
+                  <th className="hidden px-5 py-3 font-semibold whitespace-nowrap sm:table-cell">
+                    {t.history.colTimestamp}
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+              <tbody className="divide-y divide-[var(--cf-border)]">
                 {filteredHistory.map((item) => (
-                  <tr key={item.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors">
+                  <tr key={item.id} className="hover:bg-[var(--cf-surface-muted)] transition-colors">
                     <td className="px-5 py-3.5">
                       <div className="flex items-start gap-2.5">
-                        {item.direction === "send" ? (
-                          <div className="flex items-center justify-center w-6 h-6 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 shrink-0 mt-0.5">
+                        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--cf-surface-muted)] text-[var(--cf-text)]">
+                          {item.direction === "send" ? (
                             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-center w-6 h-6 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 shrink-0 mt-0.5">
+                          ) : (
                             <ArrowDownLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                          </div>
-                        )}
+                          )}
+                        </div>
                         <div className="min-w-0">
-                          <div className="truncate font-semibold text-zinc-900 dark:text-zinc-100">
+                          <div className="truncate font-semibold text-[var(--cf-text)]">
                             {item.summaryName}
                           </div>
-                          <div className="mt-0.5 font-mono text-[11px] text-zinc-500">
+                          <div className="mt-0.5 font-mono text-xs text-[var(--cf-text-muted)]">
                             {item.codephrase} · {item.deviceAlias}
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td className="hidden px-5 py-3.5 text-zinc-600 md:table-cell dark:text-zinc-400">
-                      <div>
+                    <td className="hidden px-5 py-3.5 text-[var(--cf-text-muted)] md:table-cell">
+                      <div className="font-medium text-[var(--cf-text)]">
                         {item.mode === "enhanced"
                           ? item.dualRelay
-                            ? (locale === "vi" ? "Nâng cao Dual-Relay" : "Enhanced Dual-Relay")
-                            : (locale === "vi" ? "Nâng cao Manifest" : "Enhanced Manifest")
+                            ? t.history.modeDualRelay
+                            : t.history.modeManifest
                           : "Croc v11"}{" "}
                         · {item.verifiedHash}
                       </div>
-                      <div className="text-[11px] text-zinc-500">
-                        {item.failoverTriggered ? (locale === "vi" ? "Có Failover Alpha→Beta · " : "Failover triggered · ") : ""}
-                        {item.resumedChunks ? (locale === "vi" ? `Resume ${item.resumedChunks} chunks` : `Resumed ${item.resumedChunks} chunks`) : (locale === "vi" ? "Truyền mới 100%" : "Fresh transfer 100%")}
+                      <div className="text-xs tabular-nums text-[var(--cf-text-muted)]">
+                        {item.failoverTriggered ? `${t.history.failoverTriggeredTag} · ` : ""}
+                        {item.resumedChunks
+                          ? `${t.history.resumedChunksTag}: ${item.resumedChunks}`
+                          : t.history.freshTransferTag}
                       </div>
                     </td>
-                    <td className="px-5 py-3.5 font-mono tabular-nums whitespace-nowrap text-zinc-900 dark:text-zinc-100 font-semibold">
+                    <td className="px-5 py-3.5 font-mono font-semibold tabular-nums whitespace-nowrap text-[var(--cf-text)]">
                       {formatBytes(item.totalBytes)}
                     </td>
-                    <td className="hidden px-5 py-3.5 font-mono tabular-nums whitespace-nowrap text-zinc-500 sm:table-cell">
+                    <td className="hidden px-5 py-3.5 font-mono tabular-nums whitespace-nowrap text-[var(--cf-text-muted)] sm:table-cell">
                       {formatDate(item.timestamp)}
                     </td>
                   </tr>

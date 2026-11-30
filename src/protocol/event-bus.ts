@@ -17,6 +17,14 @@ export type ChunkVisualState =
   | "resumed"
   | "failover";
 
+export type PakeStepId = "room" | "pake" | "hkdf" | "confirm" | "stream";
+
+export type ProtocolEventCode =
+  | "session-send-started"
+  | "session-receive-started"
+  | "session-complete"
+  | "session-error";
+
 export interface ProtocolEvent {
   id: string;
   timestamp: number;
@@ -24,6 +32,7 @@ export interface ProtocolEvent {
   mode: "standard" | "enhanced";
   title: string;
   detail: string;
+  eventCode?: ProtocolEventCode;
   relay?: "public" | "alpha" | "beta";
   chunkIndex?: number;
   bytes?: number;
@@ -34,18 +43,21 @@ export interface ThroughputSample {
   bytesPerSecond: number;
 }
 
+export interface PakeStepSnapshot {
+  id: PakeStepId;
+  step: PakeStepId;
+  label: string;
+  status: "pending" | "active" | "done" | "error";
+  timestamp?: number;
+}
+
 export interface InspectorSnapshot {
   sessionId: string | null;
   mode: "standard" | "enhanced" | null;
   direction: "send" | "receive" | null;
   active: boolean;
   events: ProtocolEvent[];
-  pakeSteps: Array<{
-    step: string;
-    label: string;
-    status: "pending" | "active" | "done" | "error";
-    timestamp?: number;
-  }>;
+  pakeSteps: PakeStepSnapshot[];
   chunkStates: ChunkVisualState[];
   totalChunks: number;
   alphaChunks: number;
@@ -61,12 +73,12 @@ export interface InspectorSnapshot {
 
 type Listener = (snapshot: InspectorSnapshot) => void;
 
-const DEFAULT_PAKE_STEPS: InspectorSnapshot["pakeSteps"] = [
-  { step: "room", label: "Kết nối phòng Relay (Room Join)", status: "pending" },
-  { step: "pake", label: "Trao đổi khóa PAKE (P-256 / ECDH)", status: "pending" },
-  { step: "hkdf", label: "Sinh khóa phiên HKDF-SHA-256", status: "pending" },
-  { step: "confirm", label: "Xác thực mật khẩu 2 chiều", status: "pending" },
-  { step: "stream", label: "Truyền luồng mã hóa AES-256-GCM", status: "pending" },
+const DEFAULT_PAKE_STEPS: PakeStepSnapshot[] = [
+  { id: "room", step: "room", label: "Join relay room", status: "pending" },
+  { id: "pake", step: "pake", label: "PAKE key exchange (SPAKE2 P-256)", status: "pending" },
+  { id: "hkdf", step: "hkdf", label: "Derive session key (HKDF-SHA-256)", status: "pending" },
+  { id: "confirm", step: "confirm", label: "Mutual key confirmation (HMAC)", status: "pending" },
+  { id: "stream", step: "stream", label: "Encrypted stream (AES-256-GCM)", status: "pending" },
 ];
 
 function createEmptySnapshot(): InspectorSnapshot {
@@ -137,15 +149,16 @@ class ProtocolEventBus {
     this.logEvent({
       kind: "session",
       mode: params.mode,
-      title: params.direction === "send" ? "Khởi tạo phiên Gửi" : "Khởi tạo phiên Nhận",
-      detail: `Chế độ ${params.mode === "standard" ? "Chuẩn Croc v11" : "Nâng cao Manifest/Dual-Relay"}`,
+      eventCode: params.direction === "send" ? "session-send-started" : "session-receive-started",
+      title: params.direction === "send" ? "Send session started" : "Receive session started",
+      detail: `${params.mode === "standard" ? "Standard Croc v11" : "Enhanced Dual-Relay / Manifest"}`,
     });
   }
 
-  setPakeStep(step: string, status: "active" | "done" | "error") {
+  setPakeStep(step: PakeStepId | string, status: "active" | "done" | "error") {
     const now = Date.now();
     this.state.pakeSteps = this.state.pakeSteps.map((item) =>
-      item.step === step ? { ...item, status, timestamp: now } : item,
+      item.id === step || item.step === step ? { ...item, status, timestamp: now } : item,
     );
     this.emit();
   }
@@ -206,7 +219,8 @@ class ProtocolEventBus {
     this.logEvent({
       kind: success ? "complete" : "error",
       mode: this.state.mode ?? "standard",
-      title: success ? "Hoàn tất Transfer Session" : "Phiên kết thúc có lỗi",
+      eventCode: success ? "session-complete" : "session-error",
+      title: success ? "Transfer completed" : "Transfer failed",
       detail,
     });
   }

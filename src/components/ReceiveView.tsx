@@ -14,9 +14,7 @@ import {
   FolderDown,
   FolderOpen,
   Inbox,
-  Layers,
   RefreshCw,
-  ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
@@ -88,6 +86,7 @@ interface PendingEnhancedOffer {
 export interface FolderTreeProps {
   files: ReceivedEnhancedFile[];
   onDownloadFile?: (file: ReceivedEnhancedFile) => void;
+  locale?: Locale;
 }
 
 interface DirectoryTreeNode {
@@ -148,6 +147,7 @@ interface FolderTreeNodeViewProps {
   onToggleFolder: (path: string) => void;
   onDownloadFile: (file: ReceivedEnhancedFile) => void;
   level: number;
+  locale: Locale;
 }
 
 const FolderTreeNodeView: React.FC<FolderTreeNodeViewProps> = ({
@@ -156,7 +156,9 @@ const FolderTreeNodeView: React.FC<FolderTreeNodeViewProps> = ({
   onToggleFolder,
   onDownloadFile,
   level,
+  locale,
 }) => {
+  const t = getTranslations(locale);
   const sortedSubfolders = Array.from(node.subfolders.values()).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
@@ -170,43 +172,44 @@ const FolderTreeNodeView: React.FC<FolderTreeNodeViewProps> = ({
         const { totalCount, totalBytes } = countTreeStats(sub);
 
         return (
-          <div key={sub.path} className="rounded-xl border border-zinc-200/70 dark:border-zinc-800/70 overflow-hidden">
+          <div key={sub.path} className="overflow-hidden rounded-xl border border-[var(--cf-border)]">
             <button
               type="button"
               onClick={() => onToggleFolder(sub.path)}
               aria-expanded={isOpen}
-              className="flex w-full items-center justify-between gap-2 bg-zinc-50 px-3 py-2 text-left text-xs font-semibold text-zinc-800 hover:bg-zinc-100 transition-colors dark:bg-zinc-800/60 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              className="flex min-h-[40px] w-full items-center justify-between gap-2 bg-[var(--cf-surface)] px-3 py-2 text-left text-xs font-semibold text-[var(--cf-text)] transition-colors hover:bg-[var(--cf-surface-hover)]"
               style={{ paddingLeft: `${Math.max(12, level * 16 + 12)}px` }}
             >
               <div className="flex min-w-0 items-center gap-2 truncate">
                 {isOpen ? (
-                  <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
+                  <ChevronDown className="h-4 w-4 shrink-0 text-[var(--cf-text-muted)]" aria-hidden="true" />
                 ) : (
-                  <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--cf-text-muted)]" aria-hidden="true" />
                 )}
                 {isOpen ? (
-                  <FolderOpen className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  <FolderOpen className="h-4 w-4 shrink-0 text-[var(--cf-success)]" aria-hidden="true" />
                 ) : (
-                  <Folder className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  <Folder className="h-4 w-4 shrink-0 text-[var(--cf-success)]" aria-hidden="true" />
                 )}
                 <span className="truncate font-mono">{sub.name}/</span>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                <span className="rounded bg-zinc-200/70 px-1.5 py-0.5 font-mono text-[10px] dark:bg-zinc-700">
-                  {totalCount} tệp
+              <div className="flex shrink-0 items-center gap-1.5 text-xs text-[var(--cf-text-muted)]">
+                <span className="rounded bg-[var(--cf-surface-muted)] px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
+                  {totalCount} {t.receive.filesUnit}
                 </span>
                 <span className="font-mono tabular-nums">{formatBytes(totalBytes)}</span>
               </div>
             </button>
 
             {isOpen && (
-              <div className="p-1.5 bg-zinc-50/30 dark:bg-zinc-950/20">
+              <div className="bg-[var(--cf-surface-muted)] p-1.5">
                 <FolderTreeNodeView
                   node={sub}
                   openFolders={openFolders}
                   onToggleFolder={onToggleFolder}
                   onDownloadFile={onDownloadFile}
                   level={level + 1}
+                  locale={locale}
                 />
               </div>
             )}
@@ -218,20 +221,20 @@ const FolderTreeNodeView: React.FC<FolderTreeNodeViewProps> = ({
       {sortedFiles.map((file) => (
         <div
           key={file.relativePath}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-white px-3 py-2 text-xs shadow-xs hover:border-zinc-200 dark:border-zinc-800 dark:bg-zinc-900/80 dark:hover:border-zinc-700"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 py-2 text-xs"
           style={{ paddingLeft: `${Math.max(12, level * 16 + 12)}px` }}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <FileText className="h-4 w-4 shrink-0 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
+            <FileText className="h-4 w-4 shrink-0 text-[var(--cf-text-muted)]" aria-hidden="true" />
             <div className="min-w-0">
-              <div className="truncate font-mono font-medium text-zinc-900 dark:text-zinc-100">
+              <div className="truncate font-mono font-medium text-[var(--cf-text)]">
                 {file.name}
               </div>
-              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                <span className="font-mono">{formatBytes(file.size)}</span>
-                <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                  <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  SHA-256 ✓ {file.sha256.slice(0, 10)}…
+              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-[var(--cf-text-muted)]">
+                <span className="font-mono tabular-nums">{formatBytes(file.size)}</span>
+                <span className="inline-flex items-center gap-1 rounded bg-[var(--cf-success-soft)] px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-emerald-800 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  SHA-256 · {file.sha256.slice(0, 10)}…
                 </span>
               </div>
             </div>
@@ -240,10 +243,10 @@ const FolderTreeNodeView: React.FC<FolderTreeNodeViewProps> = ({
           <button
             type="button"
             onClick={() => onDownloadFile(file)}
-            className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-zinc-200 px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-all"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cf-text)] transition-colors hover:bg-[var(--cf-surface-hover)]"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Lưu tệp
+            {t.receive.saveFileBtn}
           </button>
         </div>
       ))}
@@ -254,6 +257,7 @@ const FolderTreeNodeView: React.FC<FolderTreeNodeViewProps> = ({
 export const FolderTree: React.FC<FolderTreeProps> = ({
   files,
   onDownloadFile = (f) => downloadBinaryFile(f.name, f.bytes, f.mimeType),
+  locale = "vi",
 }) => {
   const rootNode = useMemo(() => buildDirectoryTree(files), [files]);
 
@@ -286,13 +290,14 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-zinc-200/80 p-2 dark:border-zinc-800/80 bg-zinc-50/30 dark:bg-zinc-950/20">
+    <div className="rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-2">
       <FolderTreeNodeView
         node={rootNode}
         openFolders={openFolders}
         onToggleFolder={handleToggleFolder}
         onDownloadFile={onDownloadFile}
         level={0}
+        locale={locale}
       />
     </div>
   );
@@ -387,8 +392,19 @@ export function ReceiveView({
     setPendingEnhOffer(null);
     abortRef.current?.abort();
     setBusy(false);
-    setStatusText(locale === "vi" ? "Đã hủy phiên nhận." : "Receive transfer cancelled.");
-  }, [pendingStdOffer, pendingEnhOffer, locale]);
+    setStatusText(t.receive.cancelledStatus);
+  }, [pendingStdOffer, pendingEnhOffer, t.receive.cancelledStatus]);
+
+  const handleCopyReceivedText = async () => {
+    if (receivedText === null) return;
+    try {
+      await navigator.clipboard.writeText(receivedText);
+      setCopiedText(true);
+      setTimeout(() => setCopiedText(false), 1800);
+    } catch {
+      setErrorText(t.common.clipboardError);
+    }
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -414,7 +430,7 @@ export function ReceiveView({
 
     const secret = codephrase.trim();
     if (!isCodephrase(secret)) {
-      setErrorText("Vui lòng nhập Codephrase hợp lệ (tối thiểu 6 ký tự, chỉ chứa chữ cái, số, gạch ngang).");
+      setErrorText(t.receive.invalidCodeError);
       return;
     }
 
@@ -472,10 +488,10 @@ export function ReceiveView({
           fileCount: offer.files.length,
           summaryName:
             offer.kind === "text"
-              ? "Tin nhắn văn bản (Croc v11)"
+              ? t.send.textHistoryName
               : offer.files.length === 1
                 ? offer.files[0].path
-                : `${offer.files[0].path} (+${offer.files.length - 1} tệp)`,
+                : `${offer.files[0].path} (+${offer.files.length - 1} ${t.receive.filesUnit})`,
           totalBytes: offer.totalSize,
           status: "completed",
           verifiedHash: "XXH64",
@@ -484,8 +500,8 @@ export function ReceiveView({
         onHistoryUpdated();
         setSuccessText(
           offer.kind === "text"
-            ? "Đã nhận văn bản mã hóa thành công — xem nội dung bên dưới."
-            : `Đã nhận & kiểm tra XXH64 xong ${offer.files.length} tệp (${formatBytes(offer.totalSize)}).`,
+            ? t.receive.textSuccess
+            : `${t.receive.standardFilesPrefix} ${offer.files.length} ${t.receive.filesUnit} (${formatBytes(offer.totalSize)}).`,
         );
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
@@ -548,7 +564,7 @@ export function ReceiveView({
         summaryName:
           res.files.length === 1
             ? res.files[0].relativePath
-            : `${res.files[0].relativePath} (+${res.files.length - 1} tệp)`,
+            : `${res.files[0].relativePath} (+${res.files.length - 1} ${t.receive.filesUnit})`,
         totalBytes: res.manifest.totalBytes,
         status: res.resumePlan.skippedChunks.length > 0 ? "resumed" : "completed",
         verifiedHash: "SHA-256",
@@ -557,7 +573,7 @@ export function ReceiveView({
       });
       onHistoryUpdated();
       setSuccessText(
-        `Đã nhận & xác thực SHA-256 toàn bộ ${res.files.length} tệp (${formatBytes(res.manifest.totalBytes)}). Bỏ qua ${res.resumePlan.skippedChunks.length} chunk từ Resume Cache.`,
+        `${t.receive.enhancedFilesPrefix} ${res.files.length} ${t.receive.filesUnit} (${formatBytes(res.manifest.totalBytes)}). ${res.resumePlan.skippedChunks.length} ${t.receive.skippedChunksSuffix}`,
       );
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) {
@@ -606,10 +622,10 @@ export function ReceiveView({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--cf-text)]">
           {t.receive.title}
         </h1>
-        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="mt-1 text-sm text-[var(--cf-text-muted)]">
           {t.receive.subtitle}
         </p>
       </div>
@@ -623,7 +639,7 @@ export function ReceiveView({
       />
 
       {/* Main Receive Input Card */}
-      <section className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/60">
+      <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-4 sm:p-5">
         {/* Active Relay Profile Banner */}
         <RelayProfileBanner
           relayProfile={relayProfile}
@@ -635,9 +651,9 @@ export function ReceiveView({
 
         <label
           htmlFor="receive-codephrase-input"
-          className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+          className="block text-xs font-semibold text-[var(--cf-text)]"
         >
-          Nhập Codephrase từ máy gửi
+          {t.receive.codeInputLabel}
         </label>
         <div className="mt-2 flex flex-col gap-2.5 sm:flex-row">
           <input
@@ -654,14 +670,14 @@ export function ReceiveView({
             onKeyDown={(e) => {
               if (e.key === "Enter" && !busy) void handleStartReceive();
             }}
-            placeholder="Ví dụ: 4281-mango-solar-river"
-            className="min-h-[44px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 font-mono text-xs font-semibold text-zinc-900 placeholder:font-sans placeholder:font-normal placeholder:text-zinc-400 focus:border-zinc-900 focus:bg-white focus:outline-hidden dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-100 dark:focus:border-zinc-100"
+            placeholder={t.receive.codePlaceholder}
+            className="min-h-[44px] flex-1 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3.5 font-mono text-sm font-semibold text-[var(--cf-text)] placeholder:font-sans placeholder:font-normal placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] focus:outline-none"
           />
           {!busy ? (
             <button
               type="button"
               onClick={() => void handleStartReceive()}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition-all"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--cf-primary)] px-5 py-2.5 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors hover:bg-[var(--cf-primary-hover)]"
             >
               <Inbox className="h-4 w-4" aria-hidden="true" />
               {t.receive.connectBtn}
@@ -670,7 +686,7 @@ export function ReceiveView({
             <button
               type="button"
               onClick={handleCancel}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50/50 px-5 py-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100/70 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400 transition-all"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[var(--cf-danger)]/35 bg-[var(--cf-danger-soft)] px-5 py-2.5 text-xs font-semibold text-red-700 transition-colors hover:opacity-90 dark:text-red-300"
             >
               <X className="h-4 w-4" aria-hidden="true" />
               {t.common.cancel}
@@ -680,45 +696,48 @@ export function ReceiveView({
 
         {mode === "enhanced" && (
           <div className="mt-3">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+            <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-xs font-medium text-[var(--cf-text)]">
               <input
                 type="checkbox"
                 checked={dualRelay}
                 disabled={busy}
                 onChange={(e) => setDualRelay(e.target.checked)}
-                className="h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900 dark:border-zinc-700 dark:text-zinc-100"
+                className="h-4 w-4 rounded border-[var(--cf-border-strong)]"
               />
-              Mở song song 2 kênh nhận (Relay Alpha Chẵn & Relay Beta Lẻ)
+              <span>{t.receive.dualRelayOption}</span>
             </label>
           </div>
         )}
 
         {/* Standard Mode Offer Preview */}
         {pendingStdOffer && (
-          <div className="mt-4 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-zinc-900/60">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Xác nhận nhận {pendingStdOffer.offer.kind === "text" ? "văn bản" : `${pendingStdOffer.offer.files.length} tệp`} ({formatBytes(pendingStdOffer.offer.totalSize)})
+          <div className="mt-4 rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4">
+            <h3 className="text-sm font-semibold text-[var(--cf-text)] tabular-nums">
+              {pendingStdOffer.offer.kind === "text"
+                ? t.receive.confirmTextOffer
+                : `${t.receive.confirmFilesOffer} ${pendingStdOffer.offer.files.length} ${t.receive.filesUnit}`}{" "}
+              ({formatBytes(pendingStdOffer.offer.totalSize)})
             </h3>
-            <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto font-mono text-xs text-zinc-700 dark:text-zinc-300">
+            <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto font-mono text-xs text-[var(--cf-text-muted)]">
               {pendingStdOffer.offer.files.map((f, idx) => (
                 <li key={idx} className="flex justify-between gap-2">
-                  <span className="truncate">{f.path}</span>
+                  <span className="truncate text-[var(--cf-text)]">{f.path}</span>
                   <span className="shrink-0 tabular-nums">{formatBytes(f.size)}</span>
                 </li>
               ))}
             </ul>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => pendingStdOffer.resolve(true)}
-                className="min-h-[38px] rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition-all"
+                className="min-h-[44px] rounded-xl bg-[var(--cf-primary)] px-4 py-2 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors hover:bg-[var(--cf-primary-hover)]"
               >
                 {t.receive.acceptBtn}
               </button>
               <button
                 type="button"
                 onClick={() => pendingStdOffer.resolve(false)}
-                className="min-h-[38px] rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all"
+                className="min-h-[44px] rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-4 py-2 text-xs font-semibold text-[var(--cf-text)] transition-colors hover:bg-[var(--cf-surface-hover)]"
               >
                 {t.receive.rejectBtn}
               </button>
@@ -728,38 +747,44 @@ export function ReceiveView({
 
         {/* Enhanced Mode Manifest & Resume Offer Preview */}
         {pendingEnhOffer && (
-          <div className="mt-4 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-zinc-900/60">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Folder Manifest: {pendingEnhOffer.manifest.totalFiles} tệp ({formatBytes(pendingEnhOffer.manifest.totalBytes)})
+          <div className="mt-4 rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4">
+            <h3 className="text-sm font-semibold text-[var(--cf-text)] tabular-nums">
+              {t.receive.confirmFilesOffer} {pendingEnhOffer.manifest.totalFiles} {t.receive.filesUnit} ({formatBytes(pendingEnhOffer.manifest.totalBytes)})
             </h3>
-            <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-              Resume Cache khớp{" "}
-              <strong className="font-mono">
+            <p className="mt-1 text-xs text-[var(--cf-text-muted)]">
+              {t.receive.resumeMatchesPrefix}{" "}
+              <strong className="font-mono tabular-nums text-[var(--cf-text)]">
                 {pendingEnhOffer.resumePlan.skippedChunks.length}/{pendingEnhOffer.manifest.totalChunks}
               </strong>{" "}
-              chunks ({formatBytes(pendingEnhOffer.resumePlan.bytesSkipped)} đã có sẵn) · Cần tải{" "}
-              <strong className="font-mono">{formatBytes(pendingEnhOffer.resumePlan.bytesRemaining)}</strong>.
+              {t.receive.chunksAvailable}{" "}
+              <strong className="font-mono tabular-nums text-[var(--cf-text)]">
+                {formatBytes(pendingEnhOffer.resumePlan.bytesRemaining)}
+              </strong>{" "}
+              <span className="font-mono tabular-nums">
+                ({formatBytes(pendingEnhOffer.resumePlan.bytesSkipped)})
+              </span>
+              .
             </p>
-            <ul className="mt-2 max-h-36 space-y-1 overflow-y-auto font-mono text-xs text-zinc-700 dark:text-zinc-300">
+            <ul className="mt-2 max-h-36 space-y-1 overflow-y-auto font-mono text-xs text-[var(--cf-text-muted)]">
               {pendingEnhOffer.manifest.files.map((f) => (
                 <li key={f.relativePath} className="flex justify-between gap-2">
-                  <span className="truncate">{f.relativePath}</span>
+                  <span className="truncate text-[var(--cf-text)]">{f.relativePath}</span>
                   <span className="shrink-0 tabular-nums">{formatBytes(f.size)}</span>
                 </li>
               ))}
             </ul>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => pendingEnhOffer.resolve(true)}
-                className="min-h-[38px] rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition-all"
+                className="min-h-[44px] rounded-xl bg-[var(--cf-primary)] px-4 py-2 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors hover:bg-[var(--cf-primary-hover)]"
               >
                 {t.receive.acceptBtn}
               </button>
               <button
                 type="button"
                 onClick={() => pendingEnhOffer.resolve(false)}
-                className="min-h-[38px] rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all"
+                className="min-h-[44px] rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-4 py-2 text-xs font-semibold text-[var(--cf-text)] transition-colors hover:bg-[var(--cf-surface-hover)]"
               >
                 {t.receive.rejectBtn}
               </button>
@@ -769,29 +794,31 @@ export function ReceiveView({
 
         {/* Progress / Status */}
         {(busy || statusText || errorText || successText) && (
-          <div className="mt-4 space-y-2.5 border-t border-zinc-200/80 pt-4 dark:border-zinc-800/80">
+          <div className="mt-4 space-y-3 border-t border-[var(--cf-border)] pt-4">
             {/* Primary Calm Telemetry */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                {busy && <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />}
-                <span className="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                  {statusText || (busy ? (locale === "vi" ? "Đang nhận dữ liệu..." : "Receiving payload...") : "")}
+              <div className="flex min-w-0 items-center gap-2">
+                {busy && <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--cf-success)] animate-pulse" aria-hidden="true" />}
+                <span className="truncate text-xs font-semibold text-[var(--cf-text)]">
+                  {statusText || (busy ? t.receive.receivingStatus : "")}
                 </span>
                 {metrics.isStalled && (
-                  <span className="rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                    Stalled
+                  <span className="rounded-md bg-[var(--cf-warning-soft)] px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                    {t.common.stalled}
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-3 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-[var(--cf-text-muted)]">
                 {(busy || metrics.speedBps > 0) && (
-                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">{formatSpeed(metrics.speedBps)}</span>
+                  <span className="font-semibold text-[var(--cf-text)]">{formatSpeed(metrics.speedBps)}</span>
                 )}
                 {(busy || (metrics.etaSeconds !== null && metrics.etaSeconds > 0)) && (
-                  <span>ETA {formatEta(metrics.etaSeconds, metrics.isStalled)}</span>
+                  <span>
+                    {t.common.eta} {formatEta(metrics.etaSeconds, metrics.isStalled)}
+                  </span>
                 )}
                 {progressPercent > 0 && (
-                  <span className="font-bold text-sm text-zinc-900 dark:text-zinc-100 tabular-nums">
+                  <span className="text-sm font-bold text-[var(--cf-text)]">
                     {progressPercent}%
                   </span>
                 )}
@@ -800,9 +827,9 @@ export function ReceiveView({
 
             {/* Smooth Progress Bar */}
             {(busy || progressPercent > 0) && (
-              <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--cf-surface-hover)]">
                 <div
-                  className="h-full rounded-full bg-emerald-500 transition-all duration-200 dark:bg-emerald-400"
+                  className="h-full rounded-full bg-[var(--cf-success)] transition-all duration-200"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
@@ -820,12 +847,12 @@ export function ReceiveView({
 
             {/* Granular Per-File Progress Bars for Multi-File Transfers */}
             {fileProgressList.length > 1 && (
-              <div className="mt-3 space-y-2 rounded-xl border border-zinc-200 bg-zinc-50/60 p-3 dark:border-zinc-800 dark:bg-zinc-950/40">
-                <div className="flex items-center justify-between text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  <span>
-                    Tiến độ từng tệp ({fileProgressList.filter((f) => f.done).length}/{fileProgressList.length} hoàn tất)
+              <div className="mt-3 space-y-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-3">
+                <div className="flex items-center justify-between text-xs font-medium text-[var(--cf-text)]">
+                  <span className="tabular-nums">
+                    {t.send.perFileProgress} ({fileProgressList.filter((f) => f.done).length}/{fileProgressList.length} {t.send.doneCount})
                   </span>
-                  <span className="font-mono text-[11px] text-zinc-500">
+                  <span className="font-mono text-xs tabular-nums text-[var(--cf-text-muted)]">
                     {Math.round(
                       (fileProgressList.filter((f) => f.done).length / fileProgressList.length) * 100,
                     )}
@@ -842,23 +869,23 @@ export function ReceiveView({
                           : 0;
                     return (
                       <div key={`${fp.name}-${idx}`} className="space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <div className="flex items-center gap-1.5 truncate">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="flex min-w-0 items-center gap-1.5 truncate">
                             {fp.done ? (
-                              <Check className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                              <Check className="h-3.5 w-3.5 shrink-0 text-[var(--cf-success)]" aria-hidden="true" />
                             ) : (
-                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--cf-primary)] animate-pulse" aria-hidden="true" />
                             )}
-                            <span className="truncate font-mono text-zinc-800 dark:text-zinc-200">{fp.name}</span>
+                            <span className="truncate font-mono text-[var(--cf-text)]">{fp.name}</span>
                           </div>
-                          <div className="shrink-0 font-mono text-zinc-500 dark:text-zinc-400">
+                          <div className="shrink-0 font-mono tabular-nums text-[var(--cf-text-muted)]">
                             {formatBytes(fp.transferred)} / {formatBytes(fp.size)} ({filePct}%)
                           </div>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--cf-surface-hover)]">
                           <div
                             className={`h-full rounded-full transition-all duration-150 ${
-                              fp.done ? "bg-emerald-500" : "bg-zinc-900 dark:bg-zinc-100"
+                              fp.done ? "bg-[var(--cf-success)]" : "bg-[var(--cf-primary)]"
                             }`}
                             style={{ width: `${filePct}%` }}
                           />
@@ -872,7 +899,7 @@ export function ReceiveView({
             {errorText && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/50 px-3.5 py-2.5 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-200"
+                className="flex items-start gap-2 rounded-xl border border-[var(--cf-danger)]/35 bg-[var(--cf-danger-soft)] px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{errorText}</span>
@@ -881,7 +908,7 @@ export function ReceiveView({
             {successText && (
               <div
                 role="status"
-                className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3.5 py-2.5 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200"
+                className="flex items-start gap-2 rounded-xl border border-[var(--cf-success)]/35 bg-[var(--cf-success-soft)] px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-300"
               >
                 <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{successText}</span>
@@ -892,25 +919,21 @@ export function ReceiveView({
 
         {/* Received Text Display (never auto-downloaded) */}
         {receivedText !== null && (
-          <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-950/70">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                Văn bản đã giải mã
+          <div className="mt-4 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
+                {t.receive.decryptedTextLabel}
               </span>
               <button
                 type="button"
-                onClick={async () => {
-                  await navigator.clipboard.writeText(receivedText);
-                  setCopiedText(true);
-                  setTimeout(() => setCopiedText(false), 1800);
-                }}
-                className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                onClick={() => void handleCopyReceivedText()}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold text-[var(--cf-primary)] transition-colors hover:bg-[var(--cf-surface-hover)]"
               >
-                {copiedText ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedText ? "Đã sao chép" : "Sao chép"}
+                {copiedText ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                {copiedText ? t.common.copied : t.common.copy}
               </button>
             </div>
-            <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-zinc-900 dark:text-zinc-100">
+            <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-[var(--cf-text)]">
               {receivedText}
             </pre>
           </div>
@@ -947,7 +970,7 @@ export function ReceiveView({
                 data: file.bytes,
               }));
               const count = await saveEntriesToDirectory(entries, dirHandle);
-              setSuccessText(`Đã lưu trực tiếp ${count} tệp vào thư mục được chọn.`);
+              setSuccessText(`${t.receive.savedToFolderPrefix} ${count} ${t.receive.savedToFolderSuffix}`);
             } catch (err) {
               if (err instanceof DOMException && err.name === "AbortError") {
                 return;
@@ -957,15 +980,15 @@ export function ReceiveView({
           };
 
           return (
-            <div className="mt-4 space-y-2.5 border-t border-zinc-200/80 pt-4 dark:border-zinc-800/80">
+            <div className="mt-4 space-y-3 border-t border-[var(--cf-border)] pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    Tệp đã ghép & xác thực SHA-256 ({receivedFiles.length})
+                  <h3 className="text-sm font-semibold tabular-nums text-[var(--cf-text)]">
+                    {t.receive.verifiedFilesHeading} ({receivedFiles.length})
                   </h3>
                   {receivedManifest && (
-                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                      Cấu trúc thư mục nguyên bản: {receivedManifest.totalFiles} tệp · {formatBytes(receivedManifest.totalBytes)}
+                    <p className="mt-0.5 text-xs tabular-nums text-[var(--cf-text-muted)]">
+                      {t.receive.originalFolderPrefix} {receivedManifest.totalFiles} {t.receive.filesUnit} · {formatBytes(receivedManifest.totalBytes)}
                     </p>
                   )}
                 </div>
@@ -974,9 +997,9 @@ export function ReceiveView({
                     <button
                       type="button"
                       onClick={handleDownloadZip}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition-all"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--cf-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors hover:bg-[var(--cf-primary-hover)]"
                     >
-                      <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Archive className="h-4 w-4" aria-hidden="true" />
                       {t.receive.downloadZipBtn}
                     </button>
                   )}
@@ -984,9 +1007,9 @@ export function ReceiveView({
                     <button
                       type="button"
                       onClick={() => void handleDirectorySave()}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--cf-text)] transition-colors hover:bg-[var(--cf-surface-hover)]"
                     >
-                      <FolderDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      <FolderDown className="h-4 w-4" aria-hidden="true" />
                       {t.receive.saveFolderBtn}
                     </button>
                   )}
@@ -997,15 +1020,16 @@ export function ReceiveView({
                         downloadBinaryFile(file.name, file.bytes, file.mimeType);
                       }
                     }}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--cf-text)] transition-colors hover:bg-[var(--cf-surface-hover)]"
                   >
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    {locale === "vi" ? "Lưu từng tệp" : "Save Files"}
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    {t.receive.saveAllFilesBtn}
                   </button>
                 </div>
               </div>
               <FolderTree
                 files={receivedFiles}
+                locale={locale}
                 onDownloadFile={(file) => downloadBinaryFile(file.name, file.bytes, file.mimeType)}
               />
             </div>
@@ -1014,18 +1038,18 @@ export function ReceiveView({
       </section>
 
       {/* IndexedDB Resume Cache Manager */}
-      <section className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/60">
+      <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] text-[var(--cf-text)]">
               <Database className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Bộ nhớ đệm Resume Cache (IndexedDB)
+              <h2 className="font-display text-sm font-semibold text-[var(--cf-text)]">
+                {t.receive.resumeCacheTitle}
               </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Lưu từng Chunk đã khớp mã băm SHA-256 để tiếp tục ngay từ chỗ đứt khi mất mạng.
+              <p className="text-xs text-[var(--cf-text-muted)]">
+                {t.receive.resumeCacheSummary}
               </p>
             </div>
           </div>
@@ -1033,8 +1057,8 @@ export function ReceiveView({
             <button
               type="button"
               onClick={() => void refreshCacheSummary()}
-              aria-label="Làm mới Resume Cache"
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-zinc-200 px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all"
+              aria-label={t.receive.resumeRefreshAria}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cf-text)] transition-colors hover:bg-[var(--cf-surface-hover)]"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.refresh}
@@ -1043,7 +1067,7 @@ export function ReceiveView({
               type="button"
               disabled={cacheSummary.totalChunks === 0}
               onClick={() => void handleClearCache()}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50/50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100/70 active:scale-[0.98] disabled:opacity-40 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400 dark:hover:bg-rose-950/60 transition-all"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--cf-danger)]/35 bg-[var(--cf-danger-soft)] px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:opacity-90 disabled:opacity-40 dark:text-red-300"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t.receive.clearResumeCacheBtn}
@@ -1051,35 +1075,35 @@ export function ReceiveView({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-6 border-t border-zinc-100 pt-3.5 text-xs dark:border-zinc-800">
+        <div className="mt-4 flex flex-wrap gap-6 border-t border-[var(--cf-border)] pt-3.5 text-xs">
           <div>
-            <div className="text-zinc-500 dark:text-zinc-400">Chunk đã xác thực</div>
-            <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+            <div className="text-[var(--cf-text-muted)]">{t.receive.cachedChunksLabel}</div>
+            <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--cf-text)]">
               {cacheSummary.totalChunks}
             </div>
           </div>
           <div>
-            <div className="text-zinc-500 dark:text-zinc-400">Dung lượng lưu cục bộ</div>
-            <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+            <div className="text-[var(--cf-text-muted)]">{t.receive.cachedSizeLabel}</div>
+            <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--cf-text)]">
               {formatBytes(cacheSummary.totalBytes)}
             </div>
           </div>
           <div>
-            <div className="text-zinc-500 dark:text-zinc-400">Phiên đang lưu</div>
-            <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+            <div className="text-[var(--cf-text-muted)]">{t.receive.cachedSessionsLabel}</div>
+            <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--cf-text)]">
               {cacheSummary.sessions.length}
             </div>
           </div>
         </div>
 
         {cacheSummary.sessions.length > 0 && (
-          <ul className="mt-3 space-y-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+          <ul className="mt-3 space-y-1.5 text-xs text-[var(--cf-text-muted)]">
             {cacheSummary.sessions.map((s) => (
               <li
                 key={s.sessionKey}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-50 px-3 py-2 dark:bg-zinc-950/60 border border-zinc-100 dark:border-zinc-800"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] px-3 py-2"
               >
-                <span className="truncate font-mono text-zinc-800 dark:text-zinc-200">
+                <span className="truncate font-mono text-[var(--cf-text)]">
                   {s.filePaths.join(", ")}
                 </span>
                 <span className="shrink-0 font-mono tabular-nums">

@@ -1,14 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" stroke="#29352d" stroke-linecap="round" stroke-linejoin="round">
-  <rect x="12" y="12" width="488" height="488" rx="112" fill="#faf5e9" stroke-width="16"/>
-  <g transform="translate(256 270) scale(1.85) translate(-160 -100)">
-    <path d="M160 40 L160 18" stroke-width="5"/>
-    <circle cx="160" cy="14" r="9" fill="#ed805d" stroke-width="4"/>
-    <rect x="59" y="40" width="202" height="137" rx="42" fill="#ffcf56" stroke-width="5"/>
-    <rect x="81" y="67" width="158" height="83" rx="27" fill="#fffdf3" stroke-width="4"/>
-    <ellipse cx="111" cy="124" rx="11" ry="6.5" fill="#f6a38a" stroke="none"/>
-    <ellipse cx="209" cy="124" rx="11" ry="6.5" fill="#f6a38a" stroke="none"/>
-    <path d="M115 107 Q128 88 141 107" stroke-width="6"/>
-    <path d="M179 107 Q192 88 205 107" stroke-width="6"/>
-    <path d="M145 119 Q160 134 175 119" stroke-width="6"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="cf-bg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <linearGradient id="cf-shield-fill" x1="256" y1="104" x2="256" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D4ED8" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.88" />
+    </linearGradient>
+    <linearGradient id="cf-alpha" x1="176" y1="215" x2="338" y2="215" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#60A5FA" />
+    </linearGradient>
+    <linearGradient id="cf-beta" x1="176" y1="297" x2="338" y2="297" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22C55E" />
+      <stop offset="100%" stop-color="#4ADE80" />
+    </linearGradient>
+  </defs>
+
+  <!-- App squircle -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#cf-bg)" stroke="#334155" stroke-width="8" />
+
+  <!-- Encrypted relay shield -->
+  <path
+    d="M256 102 L388 156 V264 C388 334 332 384 256 410 C180 384 124 334 124 264 V156 Z"
+    fill="url(#cf-shield-fill)"
+    stroke="#3B82F6"
+    stroke-width="24"
+    stroke-linejoin="round"
+  />
+
+  <!-- Dual-lane packet chevrons (Alpha Cyan + Beta Emerald) -->
+  <path d="M178 186 H294 L338 215 L294 244 H178 L214 215 Z" fill="url(#cf-alpha)" />
+  <path d="M178 268 H294 L338 297 L294 326 H178 L214 297 Z" fill="url(#cf-beta)" />
 </svg>

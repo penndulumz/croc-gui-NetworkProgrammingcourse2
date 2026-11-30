@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, ChevronDown, ChevronUp } from "lucide-react";
 import { AppShell } from "./components/AppShell";
-import { HomeHero } from "./components/HomeHero";
 import { SendView } from "./components/SendView";
 import { ReceiveView } from "./components/ReceiveView";
 import { RelaysView } from "./components/RelaysView";
@@ -36,6 +35,7 @@ import {
   type ThemeMode,
 } from "./lib/theme";
 import {
+  getTranslations,
   persistLocale,
   resolveInitialLocale,
   type Locale,
@@ -95,6 +95,8 @@ export const App: React.FC = () => {
   );
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
 
+  const t = getTranslations(locale);
+
   useEffect(() => {
     applyThemeToDocument(theme);
     persistTheme(theme, window.localStorage);
@@ -139,7 +141,6 @@ export const App: React.FC = () => {
   );
 
   const handleBridgeOriginChanged = useCallback(() => {
-    // Drop status from the previous Bridge Server before probing the new one.
     setBridgeStatus(null);
     setBridgeHealthy(null);
     void loadBridge();
@@ -197,20 +198,12 @@ export const App: React.FC = () => {
       bridgeHealthy={bridgeHealthy}
       relayProfile={relayProfile}
       deviceAlias={deviceAlias}
-      topBarAction={<PWAInstallButton compact />}
+      topBarAction={<PWAInstallButton compact locale={locale} />}
     >
-      {activeNav === "send" && (
-        <HomeHero
-          locale={locale}
-          workspaceId="cc-workspace"
-          onGoReceive={() => setActiveNav("receive")}
-        />
-      )}
-
       {showInspectorSplit ? (
         <div
-          id="cc-workspace"
-          className="grid scroll-mt-24 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start"
+          id="cf-workspace"
+          className="grid scroll-mt-28 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start"
         >
           <div>
             {activeNav === "send" ? (
@@ -245,24 +238,22 @@ export const App: React.FC = () => {
           </div>
 
           {/* Desktop sticky inspector; Mobile collapsible drawer */}
-          <div className="xl:sticky xl:top-24">
+          <div className="xl:sticky xl:top-28">
             <div className="xl:hidden">
               <button
                 type="button"
                 aria-expanded={mobileInspectorOpen}
                 onClick={() => setMobileInspectorOpen((prev) => !prev)}
-                className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200/80 bg-white/95 px-4 py-2.5 text-xs font-semibold text-zinc-900 shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/95 dark:text-zinc-100"
+                className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--cf-text)] transition-colors hover:bg-[var(--cf-surface-muted)]"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                  {locale === "vi"
-                    ? "Bảng soi giao thức trực tiếp (PAKE · Chunk · Tốc độ)"
-                    : "Live Protocol Inspector (PAKE · Chunk · Speed)"}
+                  <Activity className="h-4 w-4 text-[var(--cf-primary)]" aria-hidden="true" />
+                  <span>{t.nav.mobileInspectorToggle}</span>
                 </span>
                 {mobileInspectorOpen ? (
-                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                  <ChevronUp className="h-4 w-4 shrink-0" aria-hidden="true" />
                 ) : (
-                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
                 )}
               </button>
               {mobileInspectorOpen && (
@@ -307,7 +298,7 @@ export const App: React.FC = () => {
         />
       )}
 
-      <OfflineIndicator />
+      <OfflineIndicator locale={locale} />
     </AppShell>
   );
 };
