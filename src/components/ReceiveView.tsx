@@ -57,6 +57,7 @@ import { getTranslations } from "../lib/i18n";
 import { ModeSelector } from "./ModeSelector";
 import { RelayProfileBanner } from "./RelayProfileBanner";
 import { StreamInspectorDrawer } from "./StreamInspectorDrawer";
+import { FlowWaveSurface } from "./FlowWaveSurface";
 
 export interface ReceiveViewProps {
   bridgeConfig: BridgePublicConfig | null;
@@ -649,65 +650,73 @@ export function ReceiveView({
           onChangeRelayProfile={onChangeRelayProfile}
         />
 
-        <label
-          htmlFor="receive-codephrase-input"
-          className="block text-xs font-semibold text-[var(--cf-text)]"
+        <FlowWaveSurface
+          activity={busy ? "active" : "idle"}
+          badgeIcon={<Inbox className="h-5 w-5" aria-hidden="true" />}
+          watermarkIcon={<Inbox className="h-28 w-28" aria-hidden="true" />}
+          badgeLayout="inline"
+          className="p-4 sm:p-5"
         >
-          {t.receive.codeInputLabel}
-        </label>
-        <div className="mt-2 flex flex-col gap-2.5 sm:flex-row">
-          <input
-            id="receive-codephrase-input"
-            type="text"
-            value={codephrase}
-            disabled={busy}
-            onChange={(e) => setCodephrase(sanitizeCodephraseInput(e.target.value))}
-            onPaste={(e) => {
-              e.preventDefault();
-              const pasted = e.clipboardData.getData("text");
-              setCodephrase(sanitizeCodephraseInput(pasted));
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !busy) void handleStartReceive();
-            }}
-            placeholder={t.receive.codePlaceholder}
-            className="min-h-[44px] flex-1 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-3.5 font-mono text-sm font-semibold text-[var(--cf-text)] placeholder:font-sans placeholder:font-normal placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] focus:outline-none"
-          />
-          {!busy ? (
-            <button
-              type="button"
-              onClick={() => void handleStartReceive()}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--cf-primary)] px-5 py-2.5 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors hover:bg-[var(--cf-primary-hover)]"
-            >
-              <Inbox className="h-4 w-4" aria-hidden="true" />
-              {t.receive.connectBtn}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[var(--cf-danger)]/35 bg-[var(--cf-danger-soft)] px-5 py-2.5 text-xs font-semibold text-red-700 transition-colors hover:opacity-90 dark:text-red-300"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-              {t.common.cancel}
-            </button>
-          )}
-        </div>
-
-        {mode === "enhanced" && (
-          <div className="mt-3">
-            <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-xs font-medium text-[var(--cf-text)]">
-              <input
-                type="checkbox"
-                checked={dualRelay}
-                disabled={busy}
-                onChange={(e) => setDualRelay(e.target.checked)}
-                className="h-4 w-4 rounded border-[var(--cf-border-strong)]"
-              />
-              <span>{t.receive.dualRelayOption}</span>
-            </label>
+          <label
+            htmlFor="receive-codephrase-input"
+            className="block text-xs font-semibold text-[var(--cf-text)]"
+          >
+            {t.receive.codeInputLabel}
+          </label>
+          <div className="mt-2 flex flex-col gap-2.5 sm:flex-row">
+            <input
+              id="receive-codephrase-input"
+              type="text"
+              value={codephrase}
+              disabled={busy}
+              onChange={(e) => setCodephrase(sanitizeCodephraseInput(e.target.value))}
+              onPaste={(e) => {
+                e.preventDefault();
+                const pasted = e.clipboardData.getData("text");
+                setCodephrase(sanitizeCodephraseInput(pasted));
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !busy) void handleStartReceive();
+              }}
+              placeholder={t.receive.codePlaceholder}
+              className="min-h-[44px] flex-1 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)]/90 px-3.5 font-mono text-sm font-semibold text-[var(--cf-text)] backdrop-blur-xs placeholder:font-sans placeholder:font-normal placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] focus:outline-none"
+            />
+            {!busy ? (
+              <button
+                type="button"
+                onClick={() => void handleStartReceive()}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--cf-primary)] px-5 py-2.5 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors hover:bg-[var(--cf-primary-hover)]"
+              >
+                <Inbox className="h-4 w-4" aria-hidden="true" />
+                {t.receive.connectBtn}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleCancel}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[var(--cf-danger)]/35 bg-[var(--cf-danger-soft)] px-5 py-2.5 text-xs font-semibold text-red-700 transition-colors hover:opacity-90 dark:text-red-300"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                {t.common.cancel}
+              </button>
+            )}
           </div>
-        )}
+
+          {mode === "enhanced" && (
+            <div className="mt-3">
+              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-xs font-medium text-[var(--cf-text)]">
+                <input
+                  type="checkbox"
+                  checked={dualRelay}
+                  disabled={busy}
+                  onChange={(e) => setDualRelay(e.target.checked)}
+                  className="h-4 w-4 rounded border-[var(--cf-border-strong)]"
+                />
+                <span>{t.receive.dualRelayOption}</span>
+              </label>
+            </div>
+          )}
+        </FlowWaveSurface>
 
         {/* Standard Mode Offer Preview */}
         {pendingStdOffer && (

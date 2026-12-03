@@ -18,6 +18,7 @@ import {
 import { downloadTextFile, formatBytes, formatSpeed, formatTimeShort } from "../lib/format";
 import type { Locale, Translations } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
+import { FlowWaveCanvas } from "./FlowWaveCanvas";
 
 const CHUNK_COLOR: Record<ChunkVisualState, string> = {
   pending: "bg-[var(--cf-surface-muted)]",
@@ -164,9 +165,13 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
       className="flex flex-col rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)]"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--cf-border)] px-4 py-3.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--cf-surface-muted)] text-[var(--cf-text)]">
+      <div className="cf-wave-surface relative flex items-center justify-between gap-2 overflow-hidden rounded-t-2xl border-b border-[var(--cf-border)] px-4 py-3.5">
+        <div className="cf-wave-scanlines pointer-events-none absolute inset-0" aria-hidden="true" />
+        <div className="pointer-events-none absolute inset-0">
+          <FlowWaveCanvas activity={snap.active ? "active" : "idle"} densityOpacity={0.78} />
+        </div>
+        <div className="relative z-10 flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--cf-wave-badge-border)] bg-[var(--cf-wave-badge-bg)] text-[var(--cf-wave-badge-fg)]">
             <Activity className="h-4 w-4 shrink-0" aria-hidden="true" />
           </div>
           <div className="min-w-0">
@@ -180,14 +185,14 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="relative z-10 flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={handleExportMarkdown}
             disabled={snap.events.length === 0}
             aria-label={t.inspector.exportLogBtn}
             title={t.inspector.exportLogBtn}
-            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] disabled:opacity-40 transition-colors"
+            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)]/90 px-2.5 py-1 text-xs font-semibold text-[var(--cf-text)] backdrop-blur-xs transition-colors hover:bg-[var(--cf-surface-hover)] disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t.inspector.exportShortBtn}</span>
@@ -197,7 +202,7 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
             onClick={() => protocolEventBus.reset()}
             aria-label={t.inspector.resetAria}
             title={t.inspector.resetAria}
-            className="flex h-[36px] w-[36px] items-center justify-center rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] text-[var(--cf-text-muted)] hover:bg-[var(--cf-surface-hover)] hover:text-[var(--cf-text)] transition-colors"
+            className="flex h-[36px] w-[36px] items-center justify-center rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)]/90 text-[var(--cf-text-muted)] backdrop-blur-xs transition-colors hover:bg-[var(--cf-surface-hover)] hover:text-[var(--cf-text)]"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

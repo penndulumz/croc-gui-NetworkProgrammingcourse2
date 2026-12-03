@@ -56,6 +56,7 @@ import { ModeSelector } from "./ModeSelector";
 import { sanitizeCodephraseInput } from "./ReceiveView";
 import { RelayProfileBanner } from "./RelayProfileBanner";
 import { StreamInspectorDrawer } from "./StreamInspectorDrawer";
+import { FlowWaveSurface } from "./FlowWaveSurface";
 
 export interface SendViewProps {
   bridgeConfig: BridgePublicConfig | null;
@@ -742,7 +743,9 @@ export function SendView({
             />
 
             {/* Unified Drag-and-Drop Canvas */}
-            <div
+            <FlowWaveSurface
+              activity={isDragging || busy ? "active" : "idle"}
+              watermarkIcon={<Send className="h-32 w-32" aria-hidden="true" />}
               onDragEnter={(e) => {
                 e.preventDefault();
                 setIsDragging(true);
@@ -760,44 +763,48 @@ export function SendView({
                 setIsDragging(false);
                 if (!busy && e.dataTransfer.files) addFiles(e.dataTransfer.files);
               }}
-              className={`relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
+              className={`border-2 border-dashed p-6 text-center transition-colors sm:p-7 ${
                 isDragging
-                  ? "border-[var(--cf-success)] bg-[var(--cf-success-soft)]"
-                  : "border-[var(--cf-border-strong)] bg-[var(--cf-surface-muted)] hover:border-[var(--cf-primary)]"
+                  ? "!border-[var(--cf-success)] ring-2 ring-[var(--cf-success)]/35"
+                  : "hover:border-[var(--cf-primary)]"
               }`}
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] text-[var(--cf-text-muted)]">
-                <Upload className="h-6 w-6" aria-hidden="true" />
-              </div>
-              <p className="mt-3 text-sm font-semibold text-[var(--cf-text)]">
-                {t.send.dropTitle}
-              </p>
-              <p className="mt-1 text-xs text-[var(--cf-text-muted)]">
-                {t.send.dropSubtitle}
-              </p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--cf-primary)] px-4 py-2 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors hover:bg-[var(--cf-primary-hover)] disabled:opacity-50"
-                >
-                  <Upload className="h-4 w-4" aria-hidden="true" />
-                  {t.send.browseFiles}
-                </button>
-                {mode === "enhanced" && (
+              <div className="flex flex-col items-center justify-center">
+                <div className="inline-flex rounded-[20px] border border-dashed border-[var(--cf-wave-badge-ring)] p-1.5 transition-transform duration-300 group-hover/wave:scale-[1.03]">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--cf-wave-badge-border)] bg-[var(--cf-wave-badge-bg)] text-[var(--cf-wave-badge-fg)] shadow-[0_0_24px_rgba(45,212,191,0.16)] backdrop-blur-xs">
+                    <Upload className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                </div>
+                <p className="mt-3 text-sm font-semibold text-[var(--cf-text)]">
+                  {t.send.dropTitle}
+                </p>
+                <p className="mt-1 max-w-md text-xs text-[var(--cf-text-muted)]">
+                  {t.send.dropSubtitle}
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2.5">
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => folderInputRef.current?.click()}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-4 py-2 text-xs font-semibold text-[var(--cf-text)] transition-colors hover:bg-[var(--cf-surface-hover)] disabled:opacity-50"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--cf-primary)] px-4 py-2 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors hover:bg-[var(--cf-primary-hover)] disabled:opacity-50"
                   >
-                    <FolderUp className="h-4 w-4" aria-hidden="true" />
-                    {t.send.browseFolders}
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    {t.send.browseFiles}
                   </button>
-                )}
+                  {mode === "enhanced" && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => folderInputRef.current?.click()}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)]/90 px-4 py-2 text-xs font-semibold text-[var(--cf-text)] backdrop-blur-xs transition-colors hover:bg-[var(--cf-surface-hover)] disabled:opacity-50"
+                    >
+                      <FolderUp className="h-4 w-4" aria-hidden="true" />
+                      {t.send.browseFolders}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
+            </FlowWaveSurface>
 
             {selectedFiles.length > 0 && (
               <div className="mt-4 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-3.5">

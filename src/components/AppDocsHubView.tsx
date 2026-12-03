@@ -25,6 +25,7 @@ import {
   Zap,
 } from "lucide-react";
 import { PWAInstallButton } from "./PWAInstallButton";
+import { FlowWaveSurface } from "./FlowWaveSurface";
 import { usePWAInstall } from "../hooks/usePWAInstall";
 import { getLearnGuide, type LearnSectionId } from "../data/learn-guide";
 import { getTranslations, type Locale } from "../lib/i18n";
@@ -295,11 +296,21 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <header className="space-y-1">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--cf-text)]">
-          {t.docs.title}
-        </h1>
-        <p className="text-sm text-[var(--cf-text-muted)]">{t.docs.subtitle}</p>
+      <header>
+        <FlowWaveSurface
+          activity={runningDemo ? "active" : "idle"}
+          badgeIcon={<BookOpen className="h-5 w-5" aria-hidden="true" />}
+          watermarkIcon={<BookOpen className="h-32 w-32" aria-hidden="true" />}
+          badgeLayout="inline"
+          className="p-5 sm:p-6"
+        >
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--cf-text)]">
+            {t.docs.title}
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--cf-text-muted)]">
+            {t.docs.subtitle}
+          </p>
+        </FlowWaveSurface>
       </header>
 
       {/* Section Navigation Tabs */}

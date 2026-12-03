@@ -43,6 +43,19 @@
 
   --cf-ring: #2563eb;
   --cf-scrim: rgb(15 23 42 / 0.5);
+
+  --cf-wave-bg-start: #effcf9;
+  --cf-wave-bg-mid: #f3f9ff;
+  --cf-wave-bg-end: #f8fafc;
+  --cf-wave-glow-a: rgb(13 148 136 / 0.1);
+  --cf-wave-glow-b: rgb(2 132 199 / 0.08);
+  --cf-wave-scanline: rgb(15 118 110 / 0.025);
+  --cf-wave-border: rgb(13 148 136 / 0.22);
+  --cf-wave-badge-bg: rgb(240 253 250 / 0.9);
+  --cf-wave-badge-border: rgb(13 148 136 / 0.28);
+  --cf-wave-badge-ring: rgb(13 148 136 / 0.26);
+  --cf-wave-badge-fg: #0f766e;
+  --cf-wave-watermark: rgb(15 118 110 / 0.055);
 }
 
 .dark {
@@ -74,6 +87,19 @@
 
   --cf-ring: #60a5fa;
   --cf-scrim: rgb(2 6 23 / 0.72);
+
+  --cf-wave-bg-start: #061318;
+  --cf-wave-bg-mid: #091b22;
+  --cf-wave-bg-end: #07141a;
+  --cf-wave-glow-a: rgb(45 212 191 / 0.11);
+  --cf-wave-glow-b: rgb(56 189 248 / 0.08);
+  --cf-wave-scanline: rgb(153 246 228 / 0.022);
+  --cf-wave-border: rgb(45 212 191 / 0.2);
+  --cf-wave-badge-bg: rgb(12 41 49 / 0.85);
+  --cf-wave-badge-border: rgb(94 234 212 / 0.28);
+  --cf-wave-badge-ring: rgb(94 234 212 / 0.22);
+  --cf-wave-badge-fg: #5eead4;
+  --cf-wave-watermark: rgb(94 234 212 / 0.055);
 }
 
 /* ------------------------------------------------------------------ */
@@ -174,6 +200,26 @@
 
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.cf-wave-surface {
+  position: relative;
+  overflow: hidden;
+  background-image:
+    radial-gradient(ellipse 70% 60% at 15% 12%, var(--cf-wave-glow-a), transparent 68%),
+    radial-gradient(ellipse 60% 55% at 88% 82%, var(--cf-wave-glow-b), transparent 65%),
+    linear-gradient(145deg, var(--cf-wave-bg-start) 0%, var(--cf-wave-bg-mid) 52%, var(--cf-wave-bg-end) 100%);
+  border-color: var(--cf-wave-border);
+}
+
+.cf-wave-scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    var(--cf-wave-scanline) 0px,
+    var(--cf-wave-scanline) 1px,
+    transparent 1px,
+    transparent 3px
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {
