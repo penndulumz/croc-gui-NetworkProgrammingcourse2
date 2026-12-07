@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { PluginListenerHandle } from "@capacitor/core";
 import {
   AlertCircle,
   Archive,
@@ -15,6 +17,7 @@ import {
   FolderOpen,
   Inbox,
   RefreshCw,
+  ScanQrCode,
   Trash2,
   X,
 } from "lucide-react";
@@ -58,6 +61,9 @@ import { ModeSelector } from "./ModeSelector";
 import { RelayProfileBanner } from "./RelayProfileBanner";
 import { StreamInspectorDrawer } from "./StreamInspectorDrawer";
 import { FlowWaveSurface } from "./FlowWaveSurface";
+import { hasNativeDirectTcp } from "../protocol/croc/native-tcp";
+
+type AndroidBarcodeScannerModule = typeof import("@capacitor-mlkit/barcode-scanning");
 
 export interface ReceiveViewProps {
   bridgeConfig: BridgePublicConfig | null;
@@ -361,8 +367,99 @@ export function ReceiveView({
   });
 
   const abortRef = useRef<AbortController | null>(null);
+  const qrScannerRef = useRef<AndroidBarcodeScannerModule["BarcodeScanner"] | null>(null);
+  const qrScannerListenerRef = useRef<PluginListenerHandle | null>(null);
+  const qrScanResultHandledRef = useRef(false);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
+  const [qrScanStarting, setQrScanStarting] = useState(false);
 
   const isLocalProfile = isLocalLabProfile(relayProfile);
+  const supportsNativeQrScan = hasNativeDirectTcp();
+
+  const stopQrScanner = useCallback(async () => {
+    const listener = qrScannerListenerRef.current;
+    const scanner = qrScannerRef.current;
+    qrScannerListenerRef.current = null;
+    qrScannerRef.current = null;
+
+    try {
+      await listener?.remove();
+    } catch {
+      // The scanner may already have removed its listener while shutting down.
+    }
+    try {
+      await scanner?.stopScan();
+    } catch {
+      // Ignore native stop errors while closing the scanner UI.
+    }
+
+    document.documentElement.classList.remove("cf-android-qr-scanning");
+    document.body.classList.remove("cf-android-qr-scanning");
+    setQrScannerOpen(false);
+    setQrScanStarting(false);
+  }, []);
+
+  const handleScanQr = async () => {
+    if (!supportsNativeQrScan || qrScanStarting || qrScannerOpen) return;
+    setErrorText(null);
+    setSuccessText(null);
+    setQrScanStarting(true);
+
+    try {
+      const scannerModule = await import("@capacitor-mlkit/barcode-scanning");
+      const permission = await scannerModule.BarcodeScanner.requestPermissions();
+      if (permission.camera !== "granted") {
+        setErrorText(t.receive.cameraPermissionError);
+        setQrScanStarting(false);
+        return;
+      }
+
+      qrScanResultHandledRef.current = false;
+      qrScannerRef.current = scannerModule.BarcodeScanner;
+      qrScannerListenerRef.current = await scannerModule.BarcodeScanner.addListener(
+        "barcodesScanned",
+        ({ barcodes }) => {
+          if (qrScanResultHandledRef.current) return;
+          const scannedValue = barcodes.find((barcode) => barcode.rawValue?.trim())?.rawValue?.trim();
+          if (!scannedValue) return;
+
+          qrScanResultHandledRef.current = true;
+          void stopQrScanner().then(() => {
+            const scannedCode = sanitizeCodephraseInput(scannedValue);
+            if (!isCodephrase(scannedCode)) {
+              setErrorText(t.receive.invalidQrError);
+              return;
+            }
+            setCodephrase(scannedCode);
+            setSuccessText(t.receive.qrScannedSuccess);
+          });
+        },
+      );
+
+      document.documentElement.classList.add("cf-android-qr-scanning");
+      document.body.classList.add("cf-android-qr-scanning");
+      setQrScannerOpen(true);
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+
+      await scannerModule.BarcodeScanner.startScan({
+        formats: [scannerModule.BarcodeFormat.QrCode],
+        lensFacing: scannerModule.LensFacing.Back,
+      });
+      setQrScanStarting(false);
+    } catch {
+      await stopQrScanner();
+      setErrorText(t.receive.qrScanError);
+    }
+  };
+
+  useEffect(() => () => {
+    document.documentElement.classList.remove("cf-android-qr-scanning");
+    document.body.classList.remove("cf-android-qr-scanning");
+    void qrScannerListenerRef.current?.remove();
+    void qrScannerRef.current?.stopScan();
+  }, []);
 
   useEffect(() => {
     if (prefillCode) {
@@ -622,6 +719,36 @@ export function ReceiveView({
 
   return (
     <div className="space-y-5">
+      {qrScannerOpen && typeof document !== "undefined" && createPortal(
+        <div
+          className="cf-android-qr-scanner-overlay fixed inset-0 z-[100] flex flex-col items-center justify-between bg-black/20 px-5 py-[max(1.25rem,env(safe-area-inset-top))] text-white"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="android-qr-scanner-title"
+        >
+          <div className="flex w-full max-w-md items-start justify-between gap-4 rounded-2xl bg-black/70 p-4 backdrop-blur-sm">
+            <div>
+              <h2 id="android-qr-scanner-title" className="text-base font-bold">
+                {t.receive.scanQrTitle}
+              </h2>
+              <p className="mt-1 text-sm text-white/85">{t.receive.scanQrInstruction}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void stopQrScanner()}
+              aria-label={t.common.cancel}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 hover:bg-white/25"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="pointer-events-none flex aspect-square w-[min(72vw,19rem)] items-center justify-center rounded-3xl border-[3px] border-emerald-300 shadow-[0_0_0_999px_rgba(0,0,0,0.22)]">
+            <ScanQrCode className="h-12 w-12 text-emerald-200/80" aria-hidden="true" />
+          </div>
+          <div className="h-14" aria-hidden="true" />
+        </div>,
+        document.body,
+      )}
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--cf-text)]">
           {t.receive.title}
@@ -681,25 +808,38 @@ export function ReceiveView({
               placeholder={t.receive.codePlaceholder}
               className="min-h-[44px] flex-1 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)]/90 px-3.5 font-mono text-sm font-semibold text-[var(--cf-text)] backdrop-blur-xs placeholder:font-sans placeholder:font-normal placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-primary)] focus:outline-none"
             />
-            {!busy ? (
-              <button
-                type="button"
-                onClick={() => void handleStartReceive()}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--cf-primary)] px-5 py-2.5 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors hover:bg-[var(--cf-primary-hover)]"
-              >
-                <Inbox className="h-4 w-4" aria-hidden="true" />
-                {t.receive.connectBtn}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleCancel}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[var(--cf-danger)]/35 bg-[var(--cf-danger-soft)] px-5 py-2.5 text-xs font-semibold text-red-700 transition-colors hover:opacity-90 dark:text-red-300"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-                {t.common.cancel}
-              </button>
-            )}
+            <div className="flex shrink-0 gap-2">
+              {supportsNativeQrScan && !busy && (
+                <button
+                  type="button"
+                  onClick={() => void handleScanQr()}
+                  disabled={qrScanStarting || qrScannerOpen}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--cf-text)] transition-colors hover:bg-[var(--cf-surface-hover)] disabled:cursor-wait disabled:opacity-60"
+                >
+                  <ScanQrCode className="h-4 w-4" aria-hidden="true" />
+                  {t.receive.scanQrBtn}
+                </button>
+              )}
+              {!busy ? (
+                <button
+                  type="button"
+                  onClick={() => void handleStartReceive()}
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--cf-primary)] px-5 py-2.5 text-xs font-semibold text-[var(--cf-on-primary)] transition-colors hover:bg-[var(--cf-primary-hover)]"
+                >
+                  <Inbox className="h-4 w-4" aria-hidden="true" />
+                  {t.receive.connectBtn}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[var(--cf-danger)]/35 bg-[var(--cf-danger-soft)] px-5 py-2.5 text-xs font-semibold text-red-700 transition-colors hover:opacity-90 dark:text-red-300"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  {t.common.cancel}
+                </button>
+              )}
+            </div>
           </div>
 
           {mode === "enhanced" && (

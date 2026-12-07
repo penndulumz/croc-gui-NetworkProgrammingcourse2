@@ -117,6 +117,23 @@
     transition: background-color 0.15s ease, color 0.15s ease;
   }
 
+  html.cf-android-qr-scanning,
+  body.cf-android-qr-scanning {
+    background: transparent !important;
+  }
+
+  body.cf-android-qr-scanning {
+    overflow: hidden;
+  }
+
+  body.cf-android-qr-scanning > #root {
+    visibility: hidden !important;
+  }
+
+  body.cf-android-qr-scanning > .cf-android-qr-scanner-overlay {
+    visibility: visible !important;
+  }
+
   ::selection {
     background-color: var(--cf-primary);
     color: var(--cf-on-primary);
