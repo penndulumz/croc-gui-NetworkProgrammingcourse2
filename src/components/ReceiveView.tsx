@@ -321,6 +321,37 @@ export function sanitizeCodephraseInput(raw: string): string {
   return clean.toLowerCase();
 }
 
+function extractCodephraseFromQr(raw: string): { codephrase: string; mode?: ReceiveMode } | null {
+  const value = raw.trim();
+  const candidates: string[] = [];
+  let mode: ReceiveMode | undefined;
+
+  try {
+    const link = new URL(value, window.location.origin);
+    for (const key of ["code", "codephrase"]) {
+      const candidate = link.searchParams.get(key);
+      if (candidate) candidates.push(candidate);
+    }
+    const modeParam = link.searchParams.get("mode");
+    if (modeParam === "standard" || modeParam === "enhanced") mode = modeParam;
+
+    // Also accept app links that put their query string in the URL fragment.
+    const hashQuery = link.hash.match(/[?&](?:code|codephrase)=([^&]+)/i)?.[1];
+    if (hashQuery) candidates.push(decodeURIComponent(hashQuery.replace(/\+/g, "%20")));
+    const hashMode = link.hash.match(/[?&]mode=(standard|enhanced)(?:&|$)/i)?.[1]?.toLowerCase();
+    if (hashMode === "standard" || hashMode === "enhanced") mode = hashMode;
+  } catch {
+    // Plain Codephrases are not URLs; validate them below.
+  }
+
+  candidates.push(value);
+  for (const candidate of candidates) {
+    const codephrase = sanitizeCodephraseInput(candidate);
+    if (isCodephrase(codephrase)) return { codephrase, mode };
+  }
+  return null;
+}
+
 export function ReceiveView({
   bridgeConfig,
   deviceAlias,
@@ -425,12 +456,13 @@ export function ReceiveView({
 
           qrScanResultHandledRef.current = true;
           void stopQrScanner().then(() => {
-            const scannedCode = sanitizeCodephraseInput(scannedValue);
-            if (!isCodephrase(scannedCode)) {
+            const scannedPayload = extractCodephraseFromQr(scannedValue);
+            if (!scannedPayload) {
               setErrorText(t.receive.invalidQrError);
               return;
             }
-            setCodephrase(scannedCode);
+            setCodephrase(scannedPayload.codephrase);
+            if (scannedPayload.mode) setMode(scannedPayload.mode);
             setSuccessText(t.receive.qrScannedSuccess);
           });
         },
