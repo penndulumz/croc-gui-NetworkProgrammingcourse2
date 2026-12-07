@@ -8,6 +8,7 @@ const javaRoot = path.join(androidRoot, "app", "src", "main", "java");
 const resSourceDir = path.join(root, "native", "android", "res");
 const resTargetDir = path.join(androidRoot, "app", "src", "main", "res");
 const wrapperPropertiesPath = path.join(androidRoot, "gradle", "wrapper", "gradle-wrapper.properties");
+const androidManifestPath = path.join(androidRoot, "app", "src", "main", "AndroidManifest.xml");
 const wrapperProperties = await readFile(wrapperPropertiesPath, "utf8");
 if (!/^distributionUrl=.*$/m.test(wrapperProperties)) {
   throw new Error("Could not find distributionUrl in gradle-wrapper.properties");
@@ -50,6 +51,21 @@ if (!activity.includes("CrocDirectTcpBridge")) {
   activity = activity.replace(classPattern, `$1\n  @Override\n  public void onCreate(android.os.Bundle savedInstanceState) {\n    super.onCreate(savedInstanceState);\n    getBridge().getWebView().addJavascriptInterface(new CrocDirectTcpBridge(getBridge().getWebView()), "CrocDirectTcp");\n  }`);
   await writeFile(activityPath, activity);
 }
+
+let androidManifest = await readFile(androidManifestPath, "utf8");
+if (!androidManifest.includes('android.permission.CAMERA')) {
+  androidManifest = androidManifest.replace(
+    /(<manifest\b[^>]*>)/,
+    '$1\n    <uses-permission android:name="android.permission.CAMERA" />',
+  );
+}
+if (!androidManifest.includes('com.google.mlkit.vision.DEPENDENCIES')) {
+  androidManifest = androidManifest.replace(
+    /(<application\b[^>]*>)/,
+    '$1\n        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />',
+  );
+}
+await writeFile(androidManifestPath, androidManifest);
 
 try {
   const resStat = await stat(resSourceDir);

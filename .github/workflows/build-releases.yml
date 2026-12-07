@@ -2,7 +2,7 @@ name: Build CrocFlow Releases (Android APK & Desktop)
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "feature/android-qr-camera"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -58,7 +58,7 @@ jobs:
           path: dist/
       - name: Initialize Capacitor Android & Build Debug APK
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
           npx cap add android
           node scripts/prepare-android-native.mjs
           # Retain HTTP compatibility for older APKs and optional LAN Bridge use.

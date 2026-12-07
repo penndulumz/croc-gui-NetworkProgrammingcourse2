@@ -210,6 +210,13 @@ export interface Translations {
     noCachedData: string;
     previewText: string;
     codeInputLabel: string;
+    scanQrBtn: string;
+    scanQrTitle: string;
+    scanQrInstruction: string;
+    qrScannedSuccess: string;
+    invalidQrError: string;
+    cameraPermissionError: string;
+    qrScanError: string;
     dualRelayOption: string;
     receivingStatus: string;
     cancelledStatus: string;
@@ -607,7 +614,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       simulateFailoverBtn: "Mô phỏng ngắt",
       switchRelayBtn: "Đổi Relay",
       qrTitle: "Quét mã để nhận nhanh",
-      qrHint: "Mở camera điện thoại hoặc tab Nhận trên thiết bị khác để quét",
+      qrHint: "Trên Android, vào tab Nhận và chạm Quét QR. Thiết bị khác có thể quét để đọc Codephrase.",
       cliCommandHint: "Hoặc nhận từ croc CLI bằng lệnh:",
       sendSuccess: "Đã gửi xong.",
       sendError: "Lỗi trong quá trình truyền",
@@ -671,6 +678,13 @@ export const DICTIONARY: Record<Locale, Translations> = {
       noCachedData: "Chưa có dữ liệu cache nào trong IndexedDB",
       previewText: "Nội dung văn bản nhận được:",
       codeInputLabel: "Nhập Codephrase từ máy gửi",
+      scanQrBtn: "Quét QR",
+      scanQrTitle: "Quét mã nhận",
+      scanQrInstruction: "Đưa mã QR Codephrase vào trong khung để quét.",
+      qrScannedSuccess: "Đã điền Codephrase. Chạm Nhận tệp để kết nối.",
+      invalidQrError: "Mã QR không chứa Codephrase CrocFlow hợp lệ.",
+      cameraPermissionError: "Cần cấp quyền camera cho CrocFlow để quét mã QR.",
+      qrScanError: "Không thể mở camera quét mã QR.",
       dualRelayOption: "Mở song song 2 kênh nhận (Relay Alpha Chẵn & Relay Beta Lẻ)",
       receivingStatus: "Đang nhận dữ liệu…",
       cancelledStatus: "Đã hủy phiên nhận.",
@@ -1066,7 +1080,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       simulateFailoverBtn: "Test Failover",
       switchRelayBtn: "Switch Relay",
       qrTitle: "Scan QR to Receive",
-      qrHint: "Scan with a phone camera or open Receive on another device",
+      qrHint: "On Android, open Receive and tap Scan QR. Other devices can scan to read the codephrase.",
       cliCommandHint: "Or receive via croc CLI with:",
       sendSuccess: "Transfer complete.",
       sendError: "Error encountered during transfer",
@@ -1130,6 +1144,13 @@ export const DICTIONARY: Record<Locale, Translations> = {
       noCachedData: "No cached chunks found in IndexedDB",
       previewText: "Received text content:",
       codeInputLabel: "Enter codephrase from sender",
+      scanQrBtn: "Scan QR",
+      scanQrTitle: "Scan receive code",
+      scanQrInstruction: "Place the Codephrase QR inside the frame to scan it.",
+      qrScannedSuccess: "Codephrase filled in. Tap Receive to connect.",
+      invalidQrError: "This QR code does not contain a valid CrocFlow codephrase.",
+      cameraPermissionError: "Allow CrocFlow to use the camera to scan QR codes.",
+      qrScanError: "Could not open the QR scanner camera.",
       dualRelayOption: "Open 2 parallel receive channels (Alpha Even & Beta Odd)",
       receivingStatus: "Receiving data…",
       cancelledStatus: "Receive transfer cancelled.",

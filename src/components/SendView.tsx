@@ -1013,7 +1013,7 @@ export function SendView({
               </div>
 
               <div className="mt-4 flex justify-center rounded-xl border border-[var(--cf-border)] bg-white p-3">
-                <QRCodeSVG value={shareUrl || codephrase} size={160} level="M" />
+                <QRCodeSVG value={codephrase.trim()} size={200} level="M" />
               </div>
               <p className="mt-2.5 text-xs text-[var(--cf-text-muted)]">
                 {t.send.qrHint}
