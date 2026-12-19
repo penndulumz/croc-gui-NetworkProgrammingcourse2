@@ -2,7 +2,7 @@ name: Build CrocFlow Releases (Android APK & Desktop)
 
 on:
   push:
-    branches: ["main", "feature/android-qr-camera"]
+    branches: ["main", "feature/android-qr-camera", "feature/android-large-file-streaming"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -65,7 +65,21 @@ jobs:
           MANIFEST=android/app/src/main/AndroidManifest.xml
           grep -q 'usesCleartextTraffic' "$MANIFEST" || sed -i 's/<application/<application android:usesCleartextTraffic="true"/' "$MANIFEST"
           npx cap sync android
-          cd android && ./gradlew assembleDebug
+      - name: Assemble Android APK (retry transient repository rate limits)
+        shell: bash
+        run: |
+          cd android
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --no-daemon --max-workers=2; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle failed (attempt $attempt); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: CrocFlow-Android-APK
