@@ -3,6 +3,7 @@ import { makeChunkCacheKey } from "./manifest";
 const DB_NAME = "crocflow-resume-db";
 const DB_VERSION = 1;
 const STORE_NAME = "verified-chunks";
+let resumeWriteDbPromise: Promise<IDBDatabase> | undefined;
 
 export interface CachedChunkRecord {
   key: string;
@@ -46,6 +47,23 @@ function openResumeDb(): Promise<IDBDatabase> {
   });
 }
 
+function openResumeWriteDb(): Promise<IDBDatabase> {
+  if (resumeWriteDbPromise) return resumeWriteDbPromise;
+
+  const opening = openResumeDb().then((db) => {
+    db.onversionchange = () => {
+      db.close();
+      if (resumeWriteDbPromise === opening) resumeWriteDbPromise = undefined;
+    };
+    return db;
+  });
+  resumeWriteDbPromise = opening;
+  void opening.catch(() => {
+    if (resumeWriteDbPromise === opening) resumeWriteDbPromise = undefined;
+  });
+  return opening;
+}
+
 export async function saveVerifiedChunk(params: {
   sessionKey: string;
   filePath: string;
@@ -53,7 +71,7 @@ export async function saveVerifiedChunk(params: {
   sha256: string;
   data: Uint8Array;
 }): Promise<void> {
-  const db = await openResumeDb();
+  const db = await openResumeWriteDb();
   const key = makeChunkCacheKey(params.filePath, params.chunkIndexInFile, params.sha256);
   const record: CachedChunkRecord = {
     key,
@@ -72,7 +90,6 @@ export async function saveVerifiedChunk(params: {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error("Lỗi lưu chunk vào Resume Cache"));
   });
-  db.close();
 }
 
 export async function loadAllVerifiedChunks(): Promise<CachedChunkRecord[]> {

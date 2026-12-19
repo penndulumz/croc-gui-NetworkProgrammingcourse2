@@ -80,6 +80,7 @@ public final class CrocDirectTcpBridge {
                     output.write(data);
                     output.flush();
                 }
+                emit(connection.id, "sent", null, null);
             } catch (Exception error) {
                 fail(connection, error.getMessage());
             }
@@ -361,14 +362,14 @@ public final class CrocDirectTcpBridge {
             closeSocket(connection);
             connections.remove(connection.id, connection);
             connection.writer.shutdownNow();
-            emit(connection.id, "close", null, null);
+            emit(connection.id, "close", null, "Relay closed the TCP stream (EOF)");
         } catch (Exception error) {
             connections.remove(connection.id, connection);
             closeSocket(connection);
             connection.writer.shutdownNow();
             if (!connection.closed) {
                 emit(connection.id, "error", null, error.getMessage());
-                emit(connection.id, "close", null, null);
+                emit(connection.id, "close", null, error.getMessage());
             }
         }
     }
@@ -380,7 +381,7 @@ public final class CrocDirectTcpBridge {
         closeSocket(connection);
         connection.writer.shutdownNow();
         emit(connection.id, "error", null, message == null ? "Relay connection failed" : message);
-        emit(connection.id, "close", null, null);
+        emit(connection.id, "close", null, message == null ? "Relay TCP write failed" : message);
     }
 
     private void closeSocket(Connection connection) {

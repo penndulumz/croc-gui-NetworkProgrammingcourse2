@@ -50,7 +50,7 @@ export interface WebSocketLike {
   onopen: ((ev: unknown) => void) | null;
   onmessage: ((ev: { data: unknown }) => void) | null;
   onerror: ((ev: unknown) => void) | null;
-  onclose: ((ev: unknown) => void) | null;
+  onclose: ((ev: { reason?: string; code?: number; wasClean?: boolean }) => void) | null;
   send(data: string | ArrayBuffer | Uint8Array): void;
   close(code?: number, reason?: string): void;
 }
@@ -448,7 +448,7 @@ async function openLocalWsChannel(params: {
   wsFactory: WebSocketFactory;
   onMessage: (lane: RelayLane, msg: WirePlainMessage) => void;
   onPeerCount?: (lane: RelayLane, count: number) => void;
-  onClose: (lane: RelayLane) => void;
+  onClose: (lane: RelayLane, reason?: string) => void;
   signal?: AbortSignal;
 }): Promise<RelayChannelConnection> {
   const separator = params.baseWsUrl.includes("?") ? "&" : "?";
@@ -502,7 +502,7 @@ async function openLocalWsChannel(params: {
         reject(new Error(`Không thể kết nối tới Relay ${params.lane}`));
       } else if (isOpen) {
         isOpen = false;
-        params.onClose(params.lane);
+        params.onClose(params.lane, "Relay WebSocket reported an error");
       }
     };
     ws.onmessage = (ev) => {
@@ -524,11 +524,14 @@ async function openLocalWsChannel(params: {
         // Ignore malformed non-JSON frames
       }
     };
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       const wasOpen = settled && isOpen;
       isOpen = false;
       if (wasOpen) {
-        params.onClose(params.lane);
+        params.onClose(
+          params.lane,
+          event.reason || `Relay WebSocket closed (code ${event.code}${event.wasClean ? ", clean" : ", unclean"})`,
+        );
       }
       if (!settled) {
         settled = true;
@@ -555,7 +558,7 @@ async function openPublicCrocChannel(params: {
   lane: RelayLane;
   room: string;
   onMessage: (lane: RelayLane, msg: WirePlainMessage) => void;
-  onClose: (lane: RelayLane) => void;
+  onClose: (lane: RelayLane, reason?: string) => void;
   connectFn: typeof connectRelay;
   signal?: AbortSignal;
 }): Promise<RelayChannelConnection> {
@@ -607,11 +610,11 @@ async function openPublicCrocChannel(params: {
       keepaliveTimer = undefined;
     }
   };
-  const handleSendFailure = () => {
+  const handleSendFailure = (error?: unknown) => {
     const wasAlive = conn.alive;
     conn.alive = false;
     clearKeepalive();
-    if (wasAlive) params.onClose(params.lane);
+    if (wasAlive) params.onClose(params.lane, error instanceof Error ? error.message : "Croc Relay send failed");
   };
   const conn: RelayChannelConnection = {
     lane: params.lane,
@@ -654,14 +657,18 @@ async function openPublicCrocChannel(params: {
           // Ignore malformed non-JSON frame without dropping a healthy relay socket
         }
       }
-    } catch {
+    } catch (error) {
       // Socket closed or frame error
+      const wasAlive = conn.alive;
+      conn.alive = false;
+      clearKeepalive();
+      if (wasAlive) params.onClose(params.lane, error instanceof Error ? error.message : String(error));
     } finally {
       const wasAlive = conn.alive;
       conn.alive = false;
       clearKeepalive();
       if (wasAlive) {
-        params.onClose(params.lane);
+        params.onClose(params.lane, "Croc Relay receive loop ended");
       }
     }
   })();
@@ -688,7 +695,7 @@ async function openEnhancedChannels(params: {
   publicConnectRelay?: typeof connectRelay;
   onMessage: (lane: RelayLane, msg: WirePlainMessage) => void;
   onPeerCount?: (lane: RelayLane, count: number) => void;
-  onClose: (lane: RelayLane) => void;
+  onClose: (lane: RelayLane, reason?: string) => void;
   signal: AbortSignal;
 }): Promise<{
   alphaConn: RelayChannelConnection | null;
@@ -945,6 +952,7 @@ async function sendEnhancedTransferAttempt(options: {
   const incoming = new AsyncMessageQueue<{ lane: RelayLane; msg: WirePlainMessage }>();
   let alphaConn: RelayChannelConnection | null = null;
   let betaConn: RelayChannelConnection | null = null;
+  const relayCloseReasons = new Map<RelayLane, string>();
   let channelsAssigned = false;
   let scheduler: DualRelayScheduler | null = null;
   let effectiveDualRelay = dualRelay;
@@ -1097,7 +1105,8 @@ async function sendEnhancedTransferAttempt(options: {
     const handleMessage = (lane: RelayLane, msg: WirePlainMessage) => {
       incoming.push({ lane, msg });
     };
-    const handleClose = (lane: RelayLane) => {
+    const handleClose = (lane: RelayLane, reason?: string) => {
+      if (reason) relayCloseReasons.set(lane, reason);
       if (lane === "alpha") {
         if (scheduler && effectiveDualRelay && betaConn?.alive) {
           triggerLaneFailover("alpha", "Phát hiện đóng socket trên Relay Alpha");
@@ -1117,7 +1126,9 @@ async function sendEnhancedTransferAttempt(options: {
       }
 
       if (!alphaConn?.alive && !betaConn?.alive) {
-        const err = new Error("Cả hai kênh Relay đều đã đóng");
+        const alphaReason = relayCloseReasons.get("alpha") ?? "không có lý do từ transport";
+        const betaReason = relayCloseReasons.get("beta") ?? "không có lý do từ transport";
+        const err = new Error(`Cả hai kênh Relay đều đã đóng (Alpha: ${alphaReason}; Beta: ${betaReason})`);
         incoming.close(err);
         wakeWorkers(err);
       }
@@ -1827,6 +1838,7 @@ async function receiveEnhancedTransferAttempt(options: EnhancedReceiveParams): P
   const incoming = new AsyncMessageQueue<{ lane: RelayLane; msg: WirePlainMessage }>();
   let alphaConn: RelayChannelConnection | null = null;
   let betaConn: RelayChannelConnection | null = null;
+  const relayCloseReasons = new Map<RelayLane, string>();
   let channelsAssigned = false;
   let alphaAlive = false;
   let betaAlive = false;
@@ -1883,7 +1895,8 @@ async function receiveEnhancedTransferAttempt(options: EnhancedReceiveParams): P
         sendPakeInitFn();
       }
     };
-    const handleClose = (closedLane: RelayLane) => {
+    const handleClose = (closedLane: RelayLane, reason?: string) => {
+      if (reason) relayCloseReasons.set(closedLane, reason);
       if (closedLane === "alpha") alphaAlive = false;
       else betaAlive = false;
 
@@ -1892,7 +1905,9 @@ async function receiveEnhancedTransferAttempt(options: EnhancedReceiveParams): P
       }
 
       if (!alphaConn?.alive && !betaConn?.alive) {
-        incoming.close(new Error("Cả hai kênh Relay đã đóng kết nối"));
+        const alphaReason = relayCloseReasons.get("alpha") ?? "không có lý do từ transport";
+        const betaReason = relayCloseReasons.get("beta") ?? "không có lý do từ transport";
+        incoming.close(new Error(`Cả hai kênh Relay đã đóng kết nối (Alpha: ${alphaReason}; Beta: ${betaReason})`));
         return;
       }
 

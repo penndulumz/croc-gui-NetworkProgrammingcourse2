@@ -82,11 +82,13 @@ export class CrocSocket {
         this.socket.close();
       }
     });
-    socket.addEventListener("close", () => {
-      this.fail(new Error("Relay connection closed"));
+    socket.addEventListener("close", (event) => {
+      const reason = event instanceof CloseEvent ? event.reason : "";
+      this.fail(new Error(reason || "Relay connection closed"));
     });
-    socket.addEventListener("error", () => {
-      this.fail(new Error("Relay connection failed"));
+    socket.addEventListener("error", (event) => {
+      const message = event instanceof ErrorEvent ? event.message : "";
+      this.fail(new Error(message || "Relay connection failed"));
     });
     signal?.addEventListener("abort", () => this.close(), { once: true });
   }
