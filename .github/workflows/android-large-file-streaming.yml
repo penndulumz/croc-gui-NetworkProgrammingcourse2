@@ -41,7 +41,20 @@ jobs:
           npx cap sync android
 
       - name: Assemble debug APK
-        run: cd android && ./gradlew assembleDebug
+        shell: bash
+        run: |
+          cd android
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --no-daemon --max-workers=2; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle failed (attempt $attempt); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:
