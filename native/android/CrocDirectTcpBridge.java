@@ -14,10 +14,15 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -40,6 +45,7 @@ public final class CrocDirectTcpBridge {
 
     private final WebView webView;
     private final Map<String, Connection> connections = new ConcurrentHashMap<>();
+    private final Map<String, SaveStream> saveStreams = new ConcurrentHashMap<>();
 
     public CrocDirectTcpBridge(WebView webView) {
         this.webView = webView;
@@ -92,6 +98,11 @@ public final class CrocDirectTcpBridge {
     }
 
     @JavascriptInterface
+    public boolean supportsStreamingSave() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+    }
+
+    @JavascriptInterface
     public String saveFile(String filename, String mimeType, String base64Data) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return unsupportedSaveResult("Lưu tệp trực tiếp cần Android 10 trở lên.");
@@ -139,6 +150,134 @@ public final class CrocDirectTcpBridge {
                 }
             }
             return saveResult(false, error.getMessage() == null ? "Không thể ghi tệp vào Downloads." : error.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String beginSaveStream(String streamId, String filename, String mimeType) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return unsupportedSaveResult("Lưu tệp trực tiếp cần Android 10 trở lên.");
+        }
+        if (streamId == null || streamId.isEmpty()) return saveResult(false, "Mã luồng lưu tệp không hợp lệ.");
+        File file = null;
+        try {
+            File directory = new File(webView.getContext().getCacheDir(), "crocflow-downloads");
+            if (!directory.exists() && !directory.mkdirs()) throw new IOException("Không thể tạo vùng lưu tạm.");
+            file = File.createTempFile("receive-", ".part", directory);
+            SaveStream stream = new SaveStream(file, sanitizeFilename(filename), mimeType);
+            SaveStream previous = saveStreams.putIfAbsent(streamId, stream);
+            if (previous != null) {
+                synchronized (stream) { stream.close(); }
+                file.delete();
+                throw new IOException("Mã luồng lưu tệp đã được sử dụng.");
+            }
+            return saveResult(true, streamId);
+        } catch (Exception error) {
+            if (file != null) file.delete();
+            return saveResult(false, error.getMessage() == null ? "Không thể bắt đầu lưu tệp." : error.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String writeSaveStream(String streamId, long offset, String base64Data) {
+        SaveStream stream = saveStreams.get(streamId);
+        if (stream == null || base64Data == null || offset < 0) return saveResult(false, "Luồng lưu tệp không còn tồn tại.");
+        try {
+            byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+            synchronized (stream) {
+                stream.output.seek(offset);
+                stream.output.write(bytes);
+            }
+            return saveResult(true, "chunk-written");
+        } catch (Exception error) {
+            return saveResult(false, error.getMessage() == null ? "Không thể ghi phần dữ liệu vào tệp tạm." : error.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String finishSaveStream(String streamId, String expectedSha256) {
+        SaveStream stream = saveStreams.remove(streamId);
+        if (stream == null) return saveResult(false, "Luồng lưu tệp không còn tồn tại.");
+        Uri fileUri = null;
+        try {
+            synchronized (stream) { stream.close(); }
+            String actualSha256 = sha256(stream.file);
+            if (expectedSha256 != null && !expectedSha256.isEmpty() && !actualSha256.equalsIgnoreCase(expectedSha256)) {
+                throw new IOException("Tệp nhận được không khớp SHA-256; đã hủy lưu để tránh giữ video lỗi.");
+            }
+
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, stream.filename);
+            values.put(MediaStore.MediaColumns.MIME_TYPE,
+                stream.mimeType == null || stream.mimeType.isEmpty() ? "application/octet-stream" : stream.mimeType);
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+
+            android.content.ContentResolver resolver = webView.getContext().getContentResolver();
+            fileUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (fileUri == null) throw new IOException("Android không tạo được tệp trong Downloads.");
+            try (InputStream input = new FileInputStream(stream.file);
+                 OutputStream output = resolver.openOutputStream(fileUri, "w")) {
+                if (output == null) throw new IOException("Android không mở được tệp để ghi.");
+                byte[] buffer = new byte[64 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                output.flush();
+            }
+            ContentValues published = new ContentValues();
+            published.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            if (resolver.update(fileUri, published, null, null) == 0) {
+                throw new IOException("Android không thể hoàn tất tệp trong Downloads.");
+            }
+            stream.file.delete();
+            return saveResult(true, "Downloads/" + stream.filename);
+        } catch (Exception error) {
+            if (fileUri != null) {
+                try { webView.getContext().getContentResolver().delete(fileUri, null, null); }
+                catch (Exception ignored) { }
+            }
+            stream.file.delete();
+            return saveResult(false, error.getMessage() == null ? "Không thể hoàn tất lưu tệp trong Downloads." : error.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public void abortSaveStream(String streamId) {
+        SaveStream stream = saveStreams.remove(streamId);
+        if (stream != null) {
+            synchronized (stream) { stream.close(); }
+            stream.file.delete();
+        }
+    }
+
+    private static String sha256(File file) throws IOException, NoSuchAlgorithmException {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        StringBuilder result = new StringBuilder(64);
+        for (byte value : digest.digest()) result.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+        return result.toString();
+    }
+
+    private static final class SaveStream {
+        final File file;
+        final String filename;
+        final String mimeType;
+        final RandomAccessFile output;
+
+        SaveStream(File file, String filename, String mimeType) throws IOException {
+            this.file = file;
+            this.filename = filename;
+            this.mimeType = mimeType;
+            this.output = new RandomAccessFile(file, "rw");
+        }
+
+        void close() {
+            try { output.close(); }
+            catch (IOException ignored) { }
         }
     }
 

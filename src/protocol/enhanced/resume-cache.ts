@@ -100,6 +100,39 @@ export async function loadVerifiedChunkMap(): Promise<Map<string, Uint8Array>> {
   return map;
 }
 
+export async function loadVerifiedChunkKeys(): Promise<Set<string>> {
+  try {
+    const db = await openResumeDb();
+    const keys = await new Promise<Set<string>>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const req = tx.objectStore(STORE_NAME).getAllKeys();
+      req.onsuccess = () => resolve(new Set((req.result as string[]) ?? []));
+      req.onerror = () => reject(req.error ?? new Error("Lá»—i Ä‘á»c Resume Cache keys"));
+    });
+    db.close();
+    return keys;
+  } catch {
+    return new Set();
+  }
+}
+
+export async function loadVerifiedChunk(key: string): Promise<Uint8Array | undefined> {
+  try {
+    const db = await openResumeDb();
+    const record = await new Promise<CachedChunkRecord | undefined>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const req = tx.objectStore(STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result as CachedChunkRecord | undefined);
+      req.onerror = () => reject(req.error ?? new Error("Lá»—i Ä‘á»c Resume Cache chunk"));
+    });
+    db.close();
+    if (!record) return undefined;
+    return record.data instanceof Uint8Array ? record.data : new Uint8Array(record.data);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function getResumeCacheSummary(): Promise<ResumeCacheSummary> {
   const records = await loadAllVerifiedChunks();
   const bySession = new Map<

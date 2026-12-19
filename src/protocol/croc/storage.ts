@@ -9,7 +9,14 @@ import type {
 import { maxTextTransferBytes } from "./types";
 import { protocolEngine } from "./engine";
 import { hashSHA256Blob, SHA256Hasher } from "./sha256";
-import { saveBlobToAndroidDownloads } from "../../lib/android-native-bridge";
+import {
+  abortAndroidDownloadStream,
+  beginAndroidDownloadStream,
+  finishAndroidDownloadStream,
+  hasAndroidStreamingFileSaver,
+  saveBlobToAndroidDownloads,
+  writeAndroidDownloadStream,
+} from "../../lib/android-native-bridge";
 
 declare global {
   interface Navigator {
@@ -186,6 +193,75 @@ class DownloadSink implements ReceiveSink {
   async abort() {
     this.chunks.clear();
     this.blob = undefined;
+  }
+}
+
+class AndroidStreamingDownloadSink implements ReceiveSink {
+  private offset = 0;
+  private hashHandle?: number;
+  private digest?: Uint8Array;
+  private committed = false;
+  private closed = false;
+
+  private constructor(
+    private id: string,
+    private name: string,
+    private size: number,
+  ) {}
+
+  static async create(file: OfferedFile, name: string, signal?: AbortSignal) {
+    if (signal?.aborted) throw new DOMException("Transfer cancelled", "AbortError");
+    const id = crypto.randomUUID();
+    beginAndroidDownloadStream(id, name, "application/octet-stream");
+    const sink = new AndroidStreamingDownloadSink(id, name, file.size);
+    try {
+      sink.hashHandle = await protocolEngine().hashInit(signal);
+      return sink;
+    } catch (error) {
+      abortAndroidDownloadStream(id);
+      throw error;
+    }
+  }
+
+  async writeAt(position: number, bytes: Uint8Array) {
+    if (this.closed) throw new Error("Destination file is already closed");
+    if (position !== this.offset || position + bytes.byteLength > this.size) {
+      throw new Error("Android streaming downloads require sequential file chunks");
+    }
+    writeAndroidDownloadStream(this.id, position, bytes);
+    await protocolEngine().hashUpdate(this.hashHandle!, bytes);
+    this.offset += bytes.byteLength;
+  }
+
+  async finalize() {
+    if (this.closed) return;
+    if (this.offset !== this.size) throw new Error("Received file size does not match the advertised size");
+    this.digest = await protocolEngine().hashFinal(this.hashHandle!);
+    await protocolEngine().hashRelease(this.hashHandle!).catch(() => undefined);
+    this.hashHandle = undefined;
+    this.closed = true;
+  }
+
+  async hash(algorithm: "xxhash" | "sha256" = "xxhash") {
+    if (algorithm !== "xxhash") throw new Error("Android streaming sink supports Croc XXH64 verification");
+    if (!this.digest) throw new Error("Destination must be finalized before hashing");
+    return this.digest;
+  }
+
+  async commit() {
+    if (!this.digest) throw new Error("Destination must be verified before saving");
+    if (this.committed) return;
+    finishAndroidDownloadStream(this.id, "");
+    this.committed = true;
+  }
+
+  async abort() {
+    if (this.hashHandle !== undefined) {
+      await protocolEngine().hashRelease(this.hashHandle).catch(() => undefined);
+      this.hashHandle = undefined;
+    }
+    if (!this.committed) abortAndroidDownloadStream(this.id);
+    this.closed = true;
   }
 }
 
@@ -483,6 +559,9 @@ export class StreamingDownloadDestination implements ReceiveDestination {
 
   async openFile(file: OfferedFile, signal?: AbortSignal) {
     if (file.size === 0) return new DownloadDestination().openFile(file);
+    if (hasAndroidStreamingFileSaver()) {
+      return AndroidStreamingDownloadSink.create(file, file.name, signal);
+    }
     return StreamingDownloadSink.create(file.name, file.size, signal);
   }
 }
@@ -496,7 +575,11 @@ export class DownloadDestination implements ReceiveDestination {
   }
 
   async openFile(file: OfferedFile, signal?: AbortSignal) {
-    return new DownloadSink(this.uniqueName(file.name), (name, blob) =>
+    const name = this.uniqueName(file.name);
+    if (hasAndroidStreamingFileSaver()) {
+      return AndroidStreamingDownloadSink.create(file, name, signal);
+    }
+    return new DownloadSink(name, (name, blob) =>
       this.download(name, blob, signal),
     );
   }

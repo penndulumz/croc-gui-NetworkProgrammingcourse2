@@ -9,13 +9,26 @@ import {
   type ResumePlan,
 } from "./manifest";
 import { DualRelayScheduler, type RelayLane } from "./dual-relay-scheduler";
-import { clearResumeCache, loadVerifiedChunkMap, saveVerifiedChunk } from "./resume-cache";
+import {
+  clearResumeCache,
+  loadVerifiedChunk,
+  loadVerifiedChunkKeys,
+  loadVerifiedChunkMap,
+  saveVerifiedChunk,
+} from "./resume-cache";
 import { protocolEventBus } from "../event-bus";
 import { calculateManifestFileProgress, type FileProgress } from "../../lib/metrics";
 import { bridgeWsURL } from "../../lib/bridge-origin";
 import { publicRelayUnavailableMessage } from "../../lib/bridge-client";
 import { relayIndex } from "../croc/codephrase";
 import { randomBytes } from "../croc/bytes";
+import {
+  abortAndroidDownloadStream,
+  beginAndroidDownloadStream,
+  finishAndroidDownloadStream,
+  hasAndroidStreamingFileSaver,
+  writeAndroidDownloadStream,
+} from "../../lib/android-native-bridge";
 import { confirmPeerKey, derivePeerKeys } from "../croc/key";
 import { Pake } from "../croc/pake";
 import { connectRelay, controlPort } from "../croc/relay";
@@ -46,6 +59,8 @@ export type WebSocketFactory = (url: string) => WebSocketLike;
 
 export interface ChunkCacheAdapter {
   loadMap(): Promise<Map<string, Uint8Array>>;
+  loadKeys?(): Promise<Set<string>>;
+  loadChunk?(key: string): Promise<Uint8Array | undefined>;
   save(params: {
     sessionKey: string;
     filePath: string;
@@ -57,6 +72,8 @@ export interface ChunkCacheAdapter {
 
 const browserIndexedDbCache: ChunkCacheAdapter = {
   loadMap: () => loadVerifiedChunkMap(),
+  loadKeys: () => loadVerifiedChunkKeys(),
+  loadChunk: (key) => loadVerifiedChunk(key),
   save: (params) => saveVerifiedChunk(params),
 };
 
@@ -103,6 +120,7 @@ export interface ReceivedEnhancedFile {
   size: number;
   sha256: string;
   bytes: Uint8Array;
+  savedToDevice?: boolean;
 }
 
 export interface EnhancedSendResult {
@@ -1763,6 +1781,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
   let cancelPakeRetry: (() => void) | undefined;
   let cancelConfirmRetry: (() => void) | undefined;
   let pakeInstance: Pake | null = null;
+  const androidSaveStreams = new Map<number, string>();
 
   const controller = new AbortController();
   const handleAbort = () => {
@@ -2070,8 +2089,11 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     }
 
     // Check IndexedDB Resume Cache
-    const cachedMap = await cache.loadMap();
-    const knownKeys = new Set(cachedMap.keys());
+    const androidStreaming = hasAndroidStreamingFileSaver();
+    const cachedMap = androidStreaming && cache.loadKeys && cache.loadChunk
+      ? undefined
+      : await cache.loadMap();
+    const knownKeys = cachedMap ? new Set(cachedMap.keys()) : await cache.loadKeys!();
     const resumePlan = computeResumePlan(manifest, knownKeys);
 
     if (onManifestOffer) {
@@ -2088,11 +2110,27 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     }
 
     const chunkBuffers = new Map<number, Uint8Array>();
+    if (androidStreaming) {
+      for (const fileEntry of manifest.files) {
+        const streamId = crypto.randomUUID();
+        beginAndroidDownloadStream(streamId, fileEntry.name, fileEntry.mimeType);
+        androidSaveStreams.set(fileEntry.fileIndex, streamId);
+      }
+    }
+    const receivedIndices = new Set<number>();
     for (const skipped of resumePlan.skippedChunks) {
       const key = makeChunkCacheKey(skipped.filePath, skipped.chunkIndexInFile, skipped.sha256);
-      const cachedData = cachedMap.get(key);
+      const cachedData = cachedMap?.get(key) ?? await cache.loadChunk?.(key);
       if (cachedData) {
-        chunkBuffers.set(skipped.globalIndex, cachedData);
+        if (androidStreaming) {
+          const descriptor = manifest.chunks.find((chunk) => chunk.globalIndex === skipped.globalIndex);
+          const streamId = androidSaveStreams.get(skipped.fileIndex);
+          if (!descriptor || !streamId) throw new Error("Không tìm thấy thông tin chunk đã lưu để tiếp tục tải");
+          writeAndroidDownloadStream(streamId, descriptor.offset, cachedData);
+        } else {
+          chunkBuffers.set(skipped.globalIndex, cachedData);
+        }
+        receivedIndices.add(skipped.globalIndex);
         if (emitInspector) {
           protocolEventBus.updateChunkState(skipped.globalIndex, "resumed", "resumed");
         }
@@ -2100,8 +2138,9 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     }
 
     const missingIndices = manifest.chunks
-      .filter((c) => !chunkBuffers.has(c.globalIndex))
+      .filter((c) => !receivedIndices.has(c.globalIndex))
       .map((c) => c.globalIndex);
+    cachedMap?.clear();
 
     if (pendingLaneDownNotifications.size > 0) {
       await Promise.allSettled([...pendingLaneDownNotifications]);
@@ -2139,7 +2178,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
         : `Đang nhận ${missingIndices.length} chunk còn thiếu (đã bỏ qua ${resumePlan.skippedChunks.length} chunk từ Resume Cache)…`,
     );
 
-    while (chunkBuffers.size < manifest.totalChunks) {
+    while (receivedIndices.size < manifest.totalChunks) {
       if (controller.signal.aborted) {
         throw new DOMException("Đã hủy nhận dữ liệu", "AbortError");
       }
@@ -2154,7 +2193,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
       const desc = chunkLookup.get(payload.globalIndex);
       if (!desc) continue;
 
-      if (chunkBuffers.has(desc.globalIndex)) {
+      if (receivedIndices.has(desc.globalIndex)) {
         // Phát lại `chunk-ack` nếu nhận trùng Chunk (thường xảy ra khi ACK cũ rơi mất lúc Failover)
         // để giải phóng cửa sổ in-flight và tránh làm kẹt worker phía máy gửi.
         sendControlMsg(
@@ -2176,7 +2215,14 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
         );
       }
 
-      chunkBuffers.set(desc.globalIndex, bytes);
+      if (androidStreaming) {
+        const streamId = androidSaveStreams.get(desc.fileIndex);
+        if (!streamId) throw new Error(`Không có luồng lưu Android cho ${desc.filePath}`);
+        writeAndroidDownloadStream(streamId, desc.offset, bytes);
+      } else {
+        chunkBuffers.set(desc.globalIndex, bytes);
+      }
+      receivedIndices.add(desc.globalIndex);
       bytesReceived += bytes.byteLength;
       networkChunksReceived += 1;
 
@@ -2218,7 +2264,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
       }
 
       const elapsedSec = Math.max(0.05, (Date.now() - startedAt) / 1000);
-      const completedSet = new Set<number>(chunkBuffers.keys());
+      const completedSet = new Set<number>(receivedIndices);
       for (const c of resumePlan.skippedChunks) {
         completedSet.add(c.globalIndex);
       }
@@ -2228,7 +2274,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
         completedSet,
       );
       onProgress?.({
-        completedChunks: chunkBuffers.size,
+        completedChunks: receivedIndices.size,
         totalChunks: manifest.totalChunks,
         bytesTransferred: bytesReceived,
         totalBytes: manifest.totalBytes,
@@ -2253,6 +2299,21 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     // Reassemble files and verify full file SHA-256
     const outputFiles: ReceivedEnhancedFile[] = [];
     for (const fileEntry of manifest.files) {
+      const streamId = androidSaveStreams.get(fileEntry.fileIndex);
+      if (streamId) {
+        finishAndroidDownloadStream(streamId, fileEntry.fileSha256);
+        androidSaveStreams.delete(fileEntry.fileIndex);
+        outputFiles.push({
+          relativePath: fileEntry.relativePath,
+          name: fileEntry.name,
+          mimeType: fileEntry.mimeType,
+          size: fileEntry.size,
+          sha256: fileEntry.fileSha256,
+          bytes: new Uint8Array(0),
+          savedToDevice: true,
+        });
+        continue;
+      }
       const fileChunks = manifest.chunks
         .filter((c) => c.fileIndex === fileEntry.fileIndex)
         .sort((a, b) => a.chunkIndexInFile - b.chunkIndexInFile);
@@ -2333,6 +2394,8 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     }
     throw err;
   } finally {
+    for (const streamId of androidSaveStreams.values()) abortAndroidDownloadStream(streamId);
+    androidSaveStreams.clear();
     cancelPakeRetry?.();
     cancelPakeRetry = undefined;
     cancelConfirmRetry?.();
