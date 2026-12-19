@@ -195,6 +195,29 @@ public final class CrocDirectTcpBridge {
     }
 
     @JavascriptInterface
+    public String readSaveStream(String streamId, long offset, int length) {
+        SaveStream stream = saveStreams.get(streamId);
+        if (stream == null || offset < 0 || length < 0 || length > 64 * 1024) {
+            return saveResult(false, "Luồng đọc tệp tạm không hợp lệ.");
+        }
+        try {
+            byte[] bytes = new byte[length];
+            synchronized (stream) {
+                try (RandomAccessFile input = new RandomAccessFile(stream.file, "r")) {
+                    input.seek(offset);
+                    input.readFully(bytes);
+                }
+            }
+            JSONObject result = new JSONObject();
+            result.put("saved", true);
+            result.put("dataB64", Base64.encodeToString(bytes, Base64.NO_WRAP));
+            return result.toString();
+        } catch (Exception error) {
+            return saveResult(false, error.getMessage() == null ? "Không thể đọc chunk từ tệp tạm." : error.getMessage());
+        }
+    }
+
+    @JavascriptInterface
     public String finishSaveStream(String streamId, String expectedSha256) {
         SaveStream stream = saveStreams.remove(streamId);
         if (stream == null) return saveResult(false, "Luồng lưu tệp không còn tồn tại.");

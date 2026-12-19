@@ -14,6 +14,7 @@ import {
   beginAndroidDownloadStream,
   finishAndroidDownloadStream,
   hasAndroidStreamingFileSaver,
+  readAndroidDownloadStream,
   saveBlobToAndroidDownloads,
   writeAndroidDownloadStream,
 } from "../../lib/android-native-bridge";
@@ -197,8 +198,7 @@ class DownloadSink implements ReceiveSink {
 }
 
 class AndroidStreamingDownloadSink implements ReceiveSink {
-  private offset = 0;
-  private hashHandle?: number;
+  private receivedBytes = 0;
   private digest?: Uint8Array;
   private committed = false;
   private closed = false;
@@ -214,37 +214,41 @@ class AndroidStreamingDownloadSink implements ReceiveSink {
     const id = crypto.randomUUID();
     beginAndroidDownloadStream(id, name, "application/octet-stream");
     const sink = new AndroidStreamingDownloadSink(id, name, file.size);
-    try {
-      sink.hashHandle = await protocolEngine().hashInit(signal);
-      return sink;
-    } catch (error) {
-      abortAndroidDownloadStream(id);
-      throw error;
-    }
+    return sink;
   }
 
   async writeAt(position: number, bytes: Uint8Array) {
     if (this.closed) throw new Error("Destination file is already closed");
-    if (position !== this.offset || position + bytes.byteLength > this.size) {
-      throw new Error("Android streaming downloads require sequential file chunks");
+    if (position < 0 || position + bytes.byteLength > this.size) {
+      throw new Error("Android streaming download chunk is outside the advertised file size");
     }
     writeAndroidDownloadStream(this.id, position, bytes);
-    await protocolEngine().hashUpdate(this.hashHandle!, bytes);
-    this.offset += bytes.byteLength;
+    this.receivedBytes += bytes.byteLength;
   }
 
   async finalize() {
     if (this.closed) return;
-    if (this.offset !== this.size) throw new Error("Received file size does not match the advertised size");
-    this.digest = await protocolEngine().hashFinal(this.hashHandle!);
-    await protocolEngine().hashRelease(this.hashHandle!).catch(() => undefined);
-    this.hashHandle = undefined;
+    if (this.receivedBytes !== this.size) throw new Error("Received file size does not match the advertised size");
     this.closed = true;
   }
 
-  async hash(algorithm: "xxhash" | "sha256" = "xxhash") {
+  async hash(algorithm: "xxhash" | "sha256" = "xxhash", signal?: AbortSignal) {
     if (algorithm !== "xxhash") throw new Error("Android streaming sink supports Croc XXH64 verification");
-    if (!this.digest) throw new Error("Destination must be finalized before hashing");
+    if (!this.closed) throw new Error("Destination must be finalized before hashing");
+    if (!this.digest) {
+      const engine = protocolEngine();
+      const handle = await engine.hashInit(signal);
+      try {
+        for (let offset = 0; offset < this.size; offset += 64 * 1024) {
+          if (signal?.aborted) throw new DOMException("Transfer cancelled", "AbortError");
+          const length = Math.min(64 * 1024, this.size - offset);
+          await engine.hashUpdate(handle, readAndroidDownloadStream(this.id, offset, length));
+        }
+        this.digest = await engine.hashFinal(handle);
+      } finally {
+        await engine.hashRelease(handle).catch(() => undefined);
+      }
+    }
     return this.digest;
   }
 
@@ -256,10 +260,6 @@ class AndroidStreamingDownloadSink implements ReceiveSink {
   }
 
   async abort() {
-    if (this.hashHandle !== undefined) {
-      await protocolEngine().hashRelease(this.hashHandle).catch(() => undefined);
-      this.hashHandle = undefined;
-    }
     if (!this.committed) abortAndroidDownloadStream(this.id);
     this.closed = true;
   }

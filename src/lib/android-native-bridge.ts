@@ -5,6 +5,7 @@ export interface AndroidNativeBridge {
   saveFile?(filename: string, mimeType: string, base64Data: string): string;
   beginSaveStream?(streamId: string, filename: string, mimeType: string): string;
   writeSaveStream?(streamId: string, offset: number, base64Data: string): string;
+  readSaveStream?(streamId: string, offset: number, length: number): string;
   finishSaveStream?(streamId: string, expectedSha256: string): string;
   abortSaveStream?(streamId: string): void;
   supportsStreamingSave?(): boolean;
@@ -25,6 +26,7 @@ export function hasAndroidStreamingFileSaver() {
   return Boolean(
     bridge?.beginSaveStream &&
       bridge.writeSaveStream &&
+      bridge.readSaveStream &&
       bridge.finishSaveStream &&
       bridge.abortSaveStream &&
       bridge.supportsStreamingSave?.() !== false,
@@ -41,7 +43,7 @@ function toBase64(bytes: Uint8Array) {
 }
 
 function parseNativeSaveResult(resultJson: string) {
-  let result: { saved?: boolean; id?: string; path?: string; supported?: boolean; error?: string };
+  let result: { saved?: boolean; id?: string; path?: string; dataB64?: string; supported?: boolean; error?: string };
   try {
     result = JSON.parse(resultJson) as typeof result;
   } catch {
@@ -63,6 +65,17 @@ export function writeAndroidDownloadStream(id: string, offset: number, bytes: Ui
   const bridge = window.CrocDirectTcp;
   if (!bridge?.writeSaveStream) throw new Error("APK chưa hỗ trợ ghi tệp theo luồng.");
   parseNativeSaveResult(bridge.writeSaveStream(id, offset, toBase64(bytes)));
+}
+
+export function readAndroidDownloadStream(id: string, offset: number, length: number) {
+  const bridge = window.CrocDirectTcp;
+  if (!bridge?.readSaveStream) throw new Error("APK chưa hỗ trợ đọc tệp tạm theo luồng.");
+  const result = parseNativeSaveResult(bridge.readSaveStream(id, offset, length));
+  if (!result.dataB64) throw new Error("Android không trả về chunk tệp tạm hợp lệ.");
+  const binary = atob(result.dataB64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
 }
 
 export function finishAndroidDownloadStream(id: string, expectedSha256: string) {

@@ -882,7 +882,7 @@ export async function filesToManifestInputs(files: File[]): Promise<ManifestInpu
   return inputs;
 }
 
-export async function sendEnhancedTransfer(options: {
+async function sendEnhancedTransferAttempt(options: {
   files: ManifestInputFile[];
   codephrase: string;
   dualRelay?: boolean;
@@ -1715,6 +1715,67 @@ export async function sendEnhancedTransfer(options: {
   }
 }
 
+const ENHANCED_RELAY_RETRY_LIMIT = 3;
+
+function isAllRelayChannelsClosed(error: unknown) {
+  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return message.includes("cả hai kênh relay") ||
+    message.includes("both relay channels") ||
+    message.includes("both relay channel") ||
+    message.includes("no active relay channel") ||
+    message.includes("không còn kênh relay hoạt động");
+}
+
+function waitForRelayRetry(delayMs: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Transfer cancelled", "AbortError"));
+      return;
+    }
+    const finish = () => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    };
+    const timer = setTimeout(finish, delayMs);
+    const abort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+      reject(new DOMException("Transfer cancelled", "AbortError"));
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+async function retryEnhancedRelayTransfer<T>(
+  operation: () => Promise<T>,
+  options: { signal?: AbortSignal; onStatus?: (status: string) => void },
+) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (
+        options.signal?.aborted ||
+        attempt >= ENHANCED_RELAY_RETRY_LIMIT ||
+        !isAllRelayChannelsClosed(error)
+      ) {
+        throw error;
+      }
+      const delayMs = attempt * 1500;
+      options.onStatus?.(
+        `Hai kênh Relay bị ngắt. Đang kết nối lại và tiếp tục từ Resume Cache sau ${Math.ceil(delayMs / 1000)} giây (${attempt}/${ENHANCED_RELAY_RETRY_LIMIT - 1})…`,
+      );
+      await waitForRelayRetry(delayMs, options.signal);
+    }
+  }
+}
+
+export async function sendEnhancedTransfer(
+  options: Parameters<typeof sendEnhancedTransferAttempt>[0],
+): Promise<EnhancedSendResult> {
+  return retryEnhancedRelayTransfer(() => sendEnhancedTransferAttempt(options), options);
+}
+
 export interface EnhancedReceiveParams {
   codephrase: string;
   dualRelay?: boolean;
@@ -1732,7 +1793,7 @@ export interface EnhancedReceiveParams {
   onProgress?: (progress: EnhancedProgress) => void;
 }
 
-export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): Promise<EnhancedReceiveResult> {
+async function receiveEnhancedTransferAttempt(options: EnhancedReceiveParams): Promise<EnhancedReceiveResult> {
   const {
     codephrase,
     dualRelay = true,
@@ -2406,6 +2467,10 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     alphaConn?.close();
     betaConn?.close();
   }
+}
+
+export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): Promise<EnhancedReceiveResult> {
+  return retryEnhancedRelayTransfer(() => receiveEnhancedTransferAttempt(options), options);
 }
 
 /**
