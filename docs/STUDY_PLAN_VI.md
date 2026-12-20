@@ -1,9 +1,5 @@
 # Study Plan — CrocFlow (phần kiến thức chung)
 
-> Tài liệu này chỉ chứa **kiến thức chung** của dự án. Phần việc riêng của từng người nằm ở file tạm cá nhân (không commit, đã ignore).
-> Đọc kèm `docs/BIG_PICTURE_VI.md` — bản đồ luồng code kèm evidence `file:dòng`.
-> Mục tiêu: hiểu **cơ chế** để vấn đáp. Chỉ cần đọc **code**; không bắt buộc đọc test.
-
 ---
 
 ## 0. Cách dùng tài liệu
@@ -30,8 +26,6 @@
 - Mã hoá/bắt tay hoạt động thế nào ở mức khái niệm + tên hàm/khái niệm chính.
 - Bridge server, allowlist, relay profile, Android direct TCP.
 - Enhanced: lane, scheduler, ack, failover, manifest, resume.
-
-**Không cần:** CSS, theme, hiệu ứng, i18n chi tiết, packaging/CI, chi tiết SSH nâng cao.
 
 ---
 
@@ -71,7 +65,6 @@
 ┌────────────────────┐               ┌────────────────────────┐
 │ Standard (croc)    │               │ Enhanced               │
 │ src/protocol/croc  │               │ src/protocol/enhanced  │
-│ ~4.7k dòng / 27 file│              │ ~2.9k dòng / 4 file    │
 │ tương thích CLI    │               │ 2 relay + resume       │
 └─────────┬──────────┘               └───────────┬────────────┘
           │           ┌──────────────────────────┘
