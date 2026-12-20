@@ -10,3 +10,5 @@ Thumbs.db
 .aistudio/
 # Desktop: generated embedded server bundle
 packaging/desktop/server.mjs
+# Study tasks tạm (không commit)
+.study-tasks/
