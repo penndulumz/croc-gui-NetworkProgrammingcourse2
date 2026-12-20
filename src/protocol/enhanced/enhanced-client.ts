@@ -3000,8 +3000,20 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
 /**
  * Generates deterministic synthetic academic demo files for 1-click live Dual-Relay
  * Failover and Folder Resume demonstrations over the real /ws-dual server.
+ *
+ * Chi tiết:
+ *   - mkPayload(seed, byteLen): sinh nội dung giả xác định theo công thức
+ *     `(i * 31 + seed * 17) & 0xff` — cùng seed luôn ra cùng bytes (không dùng random),
+ *     giúp SHA-256 ổn định giữa các lần chạy demo.
+ *   - Hai tệp nền (chunkSize demo 16/32 KB trong các hàm gọi):
+ *       BaoCao_MangMayTinh/Chuong1_TongQuan_PAKE.bin     (160 KB, seed 1)
+ *       BaoCao_MangMayTinh/Chuong2_DualRelay_Chunking.bin (192 KB, seed 2)
+ *   - Nếu includeExtraFile = true (Giai đoạn 2 của demo Resume): thêm tệp thứ ba
+ *       BaoCao_MangMayTinh/PhuLuc_MoiThemSauMatMang.bin   (96 KB, seed 3)
+ *     mô phỏng tệp mới được thêm vào thư mục sau khi mất mạng.
  */
 function buildDemoFolderFiles(includeExtraFile: boolean): ManifestInputFile[] {
+  // Bước 1: Hàm sinh payload giả xác định theo seed.
   const mkPayload = (seed: number, byteLen: number): Uint8Array => {
     const out = new Uint8Array(byteLen);
     for (let i = 0; i < byteLen; i += 1) {
@@ -3010,6 +3022,7 @@ function buildDemoFolderFiles(includeExtraFile: boolean): ManifestInputFile[] {
     return out;
   };
 
+  // Bước 2: Dựng 2 tệp nền trong thư mục ảo BaoCao_MangMayTinh.
   const files: ManifestInputFile[] = [
     {
       relativePath: "BaoCao_MangMayTinh/Chuong1_TongQuan_PAKE.bin",
@@ -3027,6 +3040,7 @@ function buildDemoFolderFiles(includeExtraFile: boolean): ManifestInputFile[] {
     },
   ];
 
+  // Bước 3: Thêm tệp mới nếu được yêu cầu (dùng cho demo Resume giai đoạn 2).
   if (includeExtraFile) {
     files.push({
       relativePath: "BaoCao_MangMayTinh/PhuLuc_MoiThemSauMatMang.bin",
@@ -3037,6 +3051,7 @@ function buildDemoFolderFiles(includeExtraFile: boolean): ManifestInputFile[] {
     });
   }
 
+  // Bước 4: Trả danh sách tệp đầu vào.
   return files;
 }
 
@@ -3044,6 +3059,18 @@ function buildDemoFolderFiles(includeExtraFile: boolean): ManifestInputFile[] {
  * Runs a REAL end-to-end Sender + Receiver Dual-Relay transfer over /ws-dual
  * and automatically triggers a real Relay Alpha disconnect mid-flight so the user
  * and lecturer can inspect real PAKE, Even/Odd routing, and Failover in 1 click.
+ *
+ * Các bước thực hiện:
+ *   Bước 1: Dựng 2 tệp demo xác định (buildDemoFolderFiles(false)).
+ *   Bước 2: Tạo cache bộ nhớ tạm (ephemeralCache) thay IndexedDB để demo không để lại cache.
+ *   Bước 3: Khởi động sender (sendEnhancedTransfer, dualRelay = true, chunkSize 16 KB,
+ *           chunkDelayMs 45ms để quan sát được); lưu handle điều khiển; trong onProgress,
+ *           khi completedChunks >= 45% tổng Chunk thì gọi simulateAlphaDisconnect() đúng một lần
+ *           để kích hoạt Failover thật giữa phiên.
+ *   Bước 4: Chờ 80ms cho sender vào phòng trước, rồi khởi động receiver
+ *           (receiveEnhancedTransfer, dualRelay = true, dùng ephemeralCache) — receiver chủ động
+ *           gửi pake-init.
+ *   Bước 5: Chờ cả hai Promise hoàn tất song song và trả kết quả phía gửi (EnhancedSendResult).
  */
 export async function runLoopbackDualRelayFailoverDemo(options: {
   codephrase: string;
@@ -3051,6 +3078,7 @@ export async function runLoopbackDualRelayFailoverDemo(options: {
   onProgress?: (progress: EnhancedProgress) => void;
   onHandleReady?: (handle: EnhancedControlHandle) => void;
 }): Promise<EnhancedSendResult> {
+  // Bước 1 + 2: Tệp demo và cache bộ nhớ tạm.
   const demoFiles = buildDemoFolderFiles(false);
   const ephemeralCacheMap = new Map<string, Uint8Array>();
   const ephemeralCache: ChunkCacheAdapter = {
@@ -3064,6 +3092,7 @@ export async function runLoopbackDualRelayFailoverDemo(options: {
   let failoverTriggered = false;
   let senderHandle: EnhancedControlHandle | null = null;
 
+  // Bước 3: Khởi động sender và gắn trigger Failover ở mốc ~45% Chunk.
   const sendPromise = sendEnhancedTransfer({
     files: demoFiles,
     codephrase: options.codephrase,
@@ -3086,6 +3115,7 @@ export async function runLoopbackDualRelayFailoverDemo(options: {
   });
 
   // Give sender a brief moment to join rooms before receiver opens and initiates PAKE
+  // Bước 4: Chờ ngắn để sender mở phòng, sau đó chạy receiver.
   await new Promise((r) => setTimeout(r, 80));
 
   const recvPromise = receiveEnhancedTransfer({
@@ -3095,6 +3125,7 @@ export async function runLoopbackDualRelayFailoverDemo(options: {
     emitInspector: false,
   });
 
+  // Bước 5: Chờ cả hai phía và trả kết quả gửi.
   const [sendResult] = await Promise.all([sendPromise, recvPromise]);
   return sendResult;
 }
@@ -3104,6 +3135,17 @@ export async function runLoopbackDualRelayFailoverDemo(options: {
  * Stage 1: Transfers 50% of chunks into IndexedDB Resume Cache, then disconnects.
  * Stage 2: Adds a brand-new file to the folder, reconnects, skips all cached chunks,
  *          transfers only remaining + new file chunks, and verifies full SHA-256.
+ *
+ * Chi tiết hai giai đoạn:
+ *   - Xóa sạch Resume Cache trước khi bắt đầu để kết quả tất định.
+ *   - GIAI ĐOẠN 1: sender gửi 2 tệp gốc (chunkSize 32 KB) trên phòng `${codephrase}-s1`;
+ *     receiver dùng IndexedDB thật với `stopAfterChunks: 6` -> sau khi nhận & lưu cache đủ 6 Chunk
+ *     thì ném lỗi mô phỏng đứt mạng; hai bên abort và dọn phiên. Cache còn lại 6 Chunk.
+ *   - GIAI ĐOẠN 2: sau 250ms, sender gửi 3 tệp (2 tệp cũ + tệp mới PhuLuc_MoiThemSauMatMang.bin)
+ *     trên phòng `${codephrase}-s2`; receiver kết nối lại với IndexedDB -> computeResumePlan bỏ qua
+ *     6 Chunk đã cache, phát hiện tệp mới, chỉ nhận các Chunk còn thiếu + Chunk tệp mới, rồi ghép
+ *     và xác thực SHA-256 toàn tệp.
+ *   - Trả về stage1CachedChunks (6), stage2Result (kết quả gửi GĐ2) và newFileDetected (đường dẫn tệp mới).
  */
 export async function runLoopbackFolderResumeDemo(options: {
   codephrase: string;
@@ -3114,6 +3156,7 @@ export async function runLoopbackFolderResumeDemo(options: {
   stage2Result: EnhancedSendResult;
   newFileDetected: string;
 }> {
+  // Bước 1: Xóa Resume Cache IndexedDB để GĐ1 -> đứt -> GĐ2 tất định mỗi lần bấm demo.
   // Start from a clean Resume Cache so Stage 1 -> disconnect -> Stage 2 Resume is deterministic every click
   await clearResumeCache();
   const stage1Files = buildDemoFolderFiles(false);
@@ -3121,6 +3164,7 @@ export async function runLoopbackFolderResumeDemo(options: {
 
   options.onStatus?.("Giai đoạn 1/2: Đang truyền 6 chunk đầu rồi mô phỏng đứt mạng đột ngột…");
 
+  // Bước 2: GIAI ĐOẠN 1 — sender chạy nền với AbortSignal; receiver nhận rồi dừng sau 6 Chunk.
   const stage1Abort = new AbortController();
   const s1Send = sendEnhancedTransfer({
     files: stage1Files,
@@ -3141,11 +3185,14 @@ export async function runLoopbackFolderResumeDemo(options: {
     emitInspector: false,
     stopAfterChunks: 6,
   }).catch(() => {
+    // Nhận đủ 6 Chunk -> receiver cố tình ném lỗi mô phỏng đứt mạng -> hủy luôn phía gửi.
     stage1Abort.abort();
   });
+  // Đảm bảo sender GĐ1 dừng hẳn và được await (nuốt lỗi) trước khi chuyển sang GĐ2.
   stage1Abort.abort();
   await s1Send;
 
+  // Bước 3: GIAI ĐOẠN 2 — thêm tệp mới, đổi mã phòng (-s2), kết nối lại và Resume từ IndexedDB.
   options.onStatus?.(
     "Giai đoạn 2/2: Đã thêm tệp mới 'PhuLuc_MoiThemSauMatMang.bin' — đang kết nối lại & Resume từ IndexedDB…",
   );
@@ -3174,6 +3221,7 @@ export async function runLoopbackFolderResumeDemo(options: {
     emitInspector: false,
   });
 
+  // Bước 4: Chờ cả hai phía GĐ2 hoàn tất và trả kết quả tổng hợp.
   const [stage2Result] = await Promise.all([s2Send, s2Recv]);
   return {
     stage1CachedChunks: 6,

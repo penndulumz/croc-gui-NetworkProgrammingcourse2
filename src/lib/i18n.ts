@@ -785,6 +785,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       selfHostedTitle: "Dùng Relay tự dựng (Cấu hình trên Bridge Server)",
       selfHostedDesc: "Để chặn tấn công SSRF, Bridge Server chỉ nối TCP tới các host và cổng được cấp phép ở phía máy chủ. Muốn thêm relay riêng trong phòng lab, hãy đặt biến môi trường khi khởi động CrocFlow server:",
     },
+    // Nhóm: Lịch sử & Nhóm (tên thiết bị, mã nhóm xoay vòng, bạn quen, nhật ký truyền).
     history: {
       title: "Lịch sử & Nhóm làm việc",
       subtitle: "Đặt tên thiết bị, tạo mã nhóm đổi theo tháng và xem nhật ký truyền tệp",
@@ -846,6 +847,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       badgeLocalLab: "Local Lab",
       badgePublic: "Công cộng",
     },
+    // Nhóm: bảng Soi giao thức (bắt tay PAKE, lưới chunk, thông lượng, nhật ký sự kiện).
     inspector: {
       title: "Soi giao thức trực tiếp",
       subtitle: "Theo dõi bắt tay PAKE, lưới Chunk và tốc độ truyền",
@@ -895,6 +897,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
         failover: "Failover — chuyển hướng từ Alpha sang Beta",
       },
     },
+    // Nhóm: tab Tìm hiểu & Cài đặt (tài liệu mạng, kiến trúc, phòng lab demo, tương thích CLI).
     docs: {
       title: "Tìm hiểu & Cài đặt",
       subtitle: "Cách CrocFlow mã hóa và truyền tệp qua mạng, giải thích dễ hiểu.",
@@ -920,6 +923,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       pwaCardDesc: "Cài đặt trực tiếp từ trình duyệt Chrome, Edge hoặc Safari để mở toàn màn hình và dùng ngoại tuyến.",
       installSectionTitle: "Cài đặt ứng dụng & Dùng với croc CLI",
     },
+    // Nhóm: bộ chọn chế độ truyền (Chuẩn Croc v11 vs Nâng cao CrocFlow).
     modeSelector: {
       ariaLabel: "Chế độ giao thức",
       standardTab: "Chuẩn Croc v11",
@@ -937,6 +941,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       compareBtnTitle: "So sánh hai chế độ truyền",
       closeBtn: "Đóng",
     },
+    // Nhóm: thanh chi tiết luồng (Relay Alpha/Beta, chunk chẵn/lẻ, failover, resume).
     streamInspector: {
       toggleBtn: "Chi tiết luồng",
       relayAlpha: "Relay Alpha",
@@ -951,6 +956,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       statusNormal: "Bình thường",
       statusSevered: "Đã ngắt kết nối",
     },
+    // Nhóm: hồ sơ relay đang chọn (Local Lab vs Public) và cảnh báo khi dùng chế độ Chuẩn.
     relayProfile: {
       activeLabel: "Hồ sơ Relay:",
       localLabTitle: "Local Dual-Relay Lab (Offline/LAN)",
@@ -1258,6 +1264,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       selfHostedTitle: "Self-Hosted Relays (Bridge Server Allowlist)",
       selfHostedDesc: "To prevent SSRF, the Bridge Server only opens TCP sockets to allowlisted hosts and ports configured on the server. To add your own relay in a lab, set these environment variables when starting the CrocFlow server:",
     },
+    // Nhóm: Lịch sử & Nhóm (tên thiết bị, mã nhóm xoay vòng, bạn quen, nhật ký truyền).
     history: {
       title: "History & Groups",
       subtitle: "Set your device name, manage monthly rotating group codes, and review past transfers",
@@ -1319,6 +1326,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       badgeLocalLab: "Local Lab",
       badgePublic: "Public",
     },
+    // Nhóm: bảng Soi giao thức (bắt tay PAKE, lưới chunk, thông lượng, nhật ký sự kiện).
     inspector: {
       title: "Live Protocol Inspector",
       subtitle: "Watch PAKE handshake steps, chunk lanes, and transfer speed",
@@ -1368,6 +1376,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
         failover: "Failover — Rerouted from Alpha to Beta",
       },
     },
+    // Nhóm: tab Tìm hiểu & Cài đặt (tài liệu mạng, kiến trúc, phòng lab demo, tương thích CLI).
     docs: {
       title: "Learn & Install",
       subtitle: "How CrocFlow encrypts and transfers files over the network, explained simply.",
@@ -1393,6 +1402,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       pwaCardDesc: "Install straight from Chrome, Edge, or Safari to launch full-screen and keep this guide available offline.",
       installSectionTitle: "Install App & Use with croc CLI",
     },
+    // Nhóm: bộ chọn chế độ truyền (Chuẩn Croc v11 vs Nâng cao CrocFlow).
     modeSelector: {
       ariaLabel: "Protocol mode",
       standardTab: "Standard (Croc v11)",
@@ -1410,6 +1420,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       compareBtnTitle: "Compare protocol modes",
       closeBtn: "Close",
     },
+    // Nhóm: thanh chi tiết luồng (Relay Alpha/Beta, chunk chẵn/lẻ, failover, resume).
     streamInspector: {
       toggleBtn: "Stream Stats",
       relayAlpha: "Relay Alpha",
@@ -1424,6 +1435,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       statusNormal: "Normal",
       statusSevered: "Severed",
     },
+    // Nhóm: hồ sơ relay đang chọn (Local Lab vs Public) và cảnh báo khi dùng chế độ Chuẩn.
     relayProfile: {
       activeLabel: "Relay Profile:",
       localLabTitle: "Local Dual-Relay Lab (Offline/LAN)",

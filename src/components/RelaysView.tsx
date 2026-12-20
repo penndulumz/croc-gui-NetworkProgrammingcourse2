@@ -328,12 +328,21 @@ export function RelaysView({
         </button>
       </div>
 
+      {/* ====================================================================
+          KHU VỰC 2: Banner thông báo Android dùng native direct TCP
+          (khi đó không cần bridge origin / allowlist relay)
+          ==================================================================== */}
       {androidDirectTcp && (
         <section className="rounded-2xl border border-[var(--cf-success)]/35 bg-[var(--cf-success-soft)] p-4 text-xs leading-relaxed text-[var(--cf-success)]">
           {t.relays.androidDirectBanner}
         </section>
       )}
 
+      {/* ====================================================================
+          KHU VỰC 3: Cấu hình Bridge Server origin (chỉ hiện khi không phải Android direct TCP)
+          Gồm: trạng thái origin hiện tại, form nhập origin, nút Kiểm tra / Lưu / Xóa
+          và các dòng phản hồi kết quả test (/healthz).
+          ==================================================================== */}
       {/* Bridge Server origin is retained for web, PWA, desktop and older APKs. */}
       {!androidDirectTcp && (
         <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5">
@@ -343,6 +352,7 @@ export function RelaysView({
               {t.relays.bridgeOriginTitle}
             </h2>
           </div>
+          {/* Dòng mô tả trạng thái origin: cảnh báo nếu thiếu, ngược lại hiện origin hiệu lực */}
           {missingOrigin ? (
             <p
               role="alert"
@@ -363,6 +373,7 @@ export function RelaysView({
           )}
           <p className="mt-1 text-xs text-[var(--cf-text-muted)]">{t.relays.bridgeOriginDesc}</p>
 
+          {/* Form cấu hình origin: ô nhập + nút Test / Lưu / Xóa (Xóa chỉ hiện khi đã lưu) */}
           <form onSubmit={handleSaveOrigin} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
             <div className="flex-1">
               <label htmlFor="bridge-origin" className="block text-xs font-semibold text-[var(--cf-text)]">
@@ -377,6 +388,7 @@ export function RelaysView({
                 spellCheck={false}
                 value={originInput}
                 onChange={(e) => {
+                  // Khi người dùng sửa input, xóa kết quả test cũ (trừ lúc đang test).
                   setOriginInput(e.target.value);
                   if (originTest.state !== "testing") setOriginTest({ state: "idle" });
                 }}
@@ -410,6 +422,7 @@ export function RelaysView({
               )}
             </div>
           </form>
+          {/* Phản hồi validate / kết quả test origin */}
           {originTest.state === "invalid" && (
             <p role="alert" className="mt-2 text-xs font-semibold text-[var(--cf-danger)]">
               {t.relays.bridgeOriginInvalid}
@@ -432,8 +445,13 @@ export function RelaysView({
         </section>
       )}
 
+      {/* ====================================================================
+          KHU VỰC 4: Bộ chọn profile relay (2 thẻ: Public relays / Local Dual-Relay Lab)
+          Thẻ local bị vô hiệu hóa khi đang dùng native direct TCP trên Android.
+          ==================================================================== */}
       {/* Active Relay Profile Selector */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {/* Thẻ chọn Public relays */}
         <button
           type="button"
           aria-pressed={relayProfile === "public"}
@@ -463,6 +481,7 @@ export function RelaysView({
           </div>
         </button>
 
+        {/* Thẻ chọn Local Dual-Relay Lab */}
         <button
           type="button"
           aria-pressed={localProfileActive}
@@ -494,9 +513,14 @@ export function RelaysView({
         </button>
       </div>
 
+      {/* ====================================================================
+          KHU VỰC 5: Bộ đếm trực tiếp của local dual-relay (alpha & beta)
+          Chỉ render khi relayStatus khác null; mỗi thẻ hiển thị bytes/chunks/rooms.
+          ==================================================================== */}
       {/* Live Local Dual-Relay Counters */}
       {relayStatus && (
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Thẻ Alpha */}
           <div className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-[var(--cf-success)]">
@@ -528,6 +552,7 @@ export function RelaysView({
             </div>
           </div>
 
+          {/* Thẻ Beta */}
           <div className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-[var(--cf-info)]">
@@ -561,6 +586,11 @@ export function RelaysView({
         </section>
       )}
 
+      {/* ====================================================================
+          KHU VỰC 6: Bảng node relay đã xếp hạng theo RTT
+          Cột: tên node (+ lỗi nếu có), địa chỉ, độ trễ (màu theo ngưỡng),
+          trạng thái online/offline/probing/idle, hành động (nhãn mặc định).
+          ==================================================================== */}
       {/* Ranked Relay Table */}
       <section className="overflow-hidden rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)]">
         <div className="border-b border-[var(--cf-border)] px-5 py-3.5">
@@ -598,6 +628,7 @@ export function RelaysView({
                   <td className="hidden px-5 py-3.5 font-mono text-[var(--cf-text-muted)] sm:table-cell">
                     {node.address}
                   </td>
+                  {/* Cột độ trễ: đang đo / giá trị RTT tô màu theo ngưỡng (<60 tốt, <150 cảnh báo) / chưa có */}
                   <td className="px-5 py-3.5 font-mono font-bold tabular-nums whitespace-nowrap text-[var(--cf-text)]">
                     {node.status === "probing" ? (
                       <span className="text-[var(--cf-text-muted)]">{t.relays.measuring}</span>
@@ -617,6 +648,7 @@ export function RelaysView({
                       "—"
                     )}
                   </td>
+                  {/* Cột trạng thái: online / offline / đang đo / chờ */}
                   <td className="px-5 py-3.5 whitespace-nowrap">
                     {node.status === "online" ? (
                       <span className="inline-flex items-center gap-1 font-semibold text-[var(--cf-success)]">
@@ -646,6 +678,10 @@ export function RelaysView({
         </div>
       </section>
 
+      {/* ====================================================================
+          KHU VỰC 7: Giải thích allowlist relay tự host (chỉ đọc, ẩn trên Android direct TCP)
+          Gồm mô tả, ví dụ dòng lệnh biến môi trường và chip các relay đang cấu hình.
+          ==================================================================== */}
       {/* Read-only Self-Hosted Relay Allowlist Explanation */}
       {!androidDirectTcp && (
         <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5 sm:p-6">
@@ -670,6 +706,7 @@ export function RelaysView({
                 </div>
               </div>
 
+              {/* Danh sách chip các địa chỉ relay công khai đang được bridge cấu hình */}
               {bridgeConfig && bridgeConfig.relayAddresses.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   {bridgeConfig.relayAddresses.map((addr) => (
