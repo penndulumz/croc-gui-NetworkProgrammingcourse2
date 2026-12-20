@@ -1,18 +1,34 @@
 import type { WebSocket } from "ws";
 
+// =============================================================================
+// server/local-dual-relay.ts — Node Local Dual-Relay Lab trong bộ nhớ
+// =============================================================================
+// Mô phỏng 2 relay cục bộ độc lập (Alpha và Beta) chạy ngay trong tiến trình
+// server, phục vụ endpoint WebSocket `/ws-dual`. Hai kênh hoàn toàn tách biệt:
+//   - Alpha: truyền các chunk chỉ số CHẴN (0, 2, 4, ...).
+//   - Beta : truyền các chunk chỉ số LẺ (1, 3, 5, ...) và đảm nhận failover.
+// Mỗi kênh có bảng phòng riêng (channel, roomId) -> tập peer. Khi một peer gửi
+// khung, mọi peer khác trong cùng phòng/kênh nhận nguyên trạng (opaque bytes).
+// Kèm bộ đếm byte/chunk và cơ chế báo sĩ số phòng (`peer_count`) cho client.
+// =============================================================================
+
 /**
  * Local Dual-Relay Lab Channel Identifier.
  * Alpha = Even Chunks channel (0, 2, 4...)
  * Beta = Odd Chunks channel (1, 3, 5...) + Failover fallback channel
+ *
+ * Hai kênh hợp lệ duy nhất của lab; dùng làm khóa trong các bảng nội bộ.
  */
 export type LocalRelayChannel = "alpha" | "beta";
 
+/** Một đầu cuối (sender hoặc receiver) đang tham gia phòng của một kênh. */
 interface RoomPeer {
   id: string;
   role: "sender" | "receiver";
   socket: WebSocket;
 }
 
+/** Thống kê vận hành của từng kênh, trả ra ngoài qua /api/relays/status. */
 export interface LocalDualRelayStats {
   alpha: {
     online: boolean;
@@ -32,6 +48,7 @@ export interface LocalDualRelayStats {
 
 /**
  * Validates that an incoming channel query parameter is strictly 'alpha' or 'beta'.
+ * Trả về true nếu chuỗi đúng là một trong hai kênh; dùng như type guard.
  */
 export function isValidLocalChannel(value: string | null): value is LocalRelayChannel {
   return value === "alpha" || value === "beta";
@@ -39,6 +56,8 @@ export function isValidLocalChannel(value: string | null): value is LocalRelayCh
 
 /**
  * Validates that a room identifier matches alphanumeric and hyphen/underscore safe characters.
+ * Room id dài 4..128 ký tự, chỉ gồm chữ, số, gạch ngang, gạch dưới; chặn ký tự lạ
+ * để tránh lạm dụng/tiêm nhiễm khóa bản đồ phòng.
  */
 export function isValidRoomId(value: string | null): value is string {
   return Boolean(value && /^[a-zA-Z0-9_-]{4,128}$/.test(value));
@@ -68,15 +87,24 @@ export class LocalDualRelayNode {
     beta: new Map(),
   };
 
+  // Bộ đếm lưu lượng theo từng kênh: tổng byte đã chuyển tiếp và số khung đã chuyển.
   private metrics: Record<LocalRelayChannel, { bytes: number; chunks: number }> = {
     alpha: { bytes: 0, chunks: 0 },
     beta: { bytes: 0, chunks: 0 },
   };
 
+  // Bộ đếm tuần tự để sinh id peer duy nhất dạng `${channel}-${seq}`.
   private peerSeq = 0;
 
   /**
    * Joins a WebSocket client into a channel and room.
+   *
+   * Đầu vào: channel (alpha|beta), roomId đã validate, role, socket đã nâng cấp.
+   * Hành vi:
+   *   1. Lấy/tạo tập peer cho phòng trong bảng kênh tương ứng và thêm peer mới.
+   *   2. Phát `peer_count` để hai đầu biết khi nào đủ 2 máy.
+   *   3. Gắn listener `message`: xử lý ping nội bộ hoặc chuyển tiếp cho peer khác.
+   *   4. Gắn listener `close`/`error`: dọn peer khỏi phòng và cập nhật sĩ số.
    */
   join(
     channel: LocalRelayChannel,
@@ -84,6 +112,7 @@ export class LocalDualRelayNode {
     role: "sender" | "receiver",
     socket: WebSocket,
   ) {
+    // Bước 1: chọn bảng kênh và tạo phòng nếu chưa tồn tại.
     const channelMap = this.channels[channel];
     let peers = channelMap.get(roomId);
     if (!peers) {
@@ -91,6 +120,7 @@ export class LocalDualRelayNode {
       channelMap.set(roomId, peers);
     }
 
+    // Bước 2: tạo bản ghi peer (id duy nhất theo kênh + số thứ tự tăng dần) và thêm vào phòng.
     const peer: RoomPeer = {
       id: `${channel}-${++this.peerSeq}`,
       role,
@@ -102,7 +132,9 @@ export class LocalDualRelayNode {
     // máy nhận chỉ bắt đầu phát `pake-init` khi thấy `count >= 2`, tránh rơi mất gói khởi tạo PAKE.
     this.notifyPeerCount(channel, roomId);
 
+    // Bước 3: lắng nghe dữ liệu từ peer này.
     socket.on("message", (data, isBinary) => {
+      // Tính kích thước byte thực của khung (ws có thể trả Buffer, mảng Buffer, ArrayBuffer hoặc chuỗi).
       const byteLength = Buffer.isBuffer(data)
         ? data.byteLength
         : Array.isArray(data)
@@ -123,9 +155,12 @@ export class LocalDualRelayNode {
         }
       }
 
+      // Bước 4: lấy lại tập peer hiện tại của phòng (có thể đã bị xóa nếu phòng đóng).
       const currentPeers = channelMap.get(roomId);
       if (!currentPeers) return;
 
+      // Bước 5: chuyển tiếp khung cho mọi peer khác đang mở trong cùng phòng/kênh,
+      // giữ nguyên cờ nhị phân và cộng dồn thống kê cho kênh.
       for (const other of currentPeers) {
         if (other.id === peer.id) continue;
         if (other.socket.readyState === other.socket.OPEN) {
@@ -136,10 +171,12 @@ export class LocalDualRelayNode {
       }
     });
 
+    // Bước 6: hàm dọn dẹp khi peer ngắt kết nối hoặc gặp lỗi (có thể gọi lặp an toàn).
     const cleanup = () => {
       const cur = channelMap.get(roomId);
       if (cur) {
         cur.delete(peer);
+        // Phòng rỗng thì xóa khỏi bảng để không giữ tham chiếu.
         if (cur.size === 0) {
           channelMap.delete(roomId);
         } else {
@@ -154,6 +191,7 @@ export class LocalDualRelayNode {
   }
 
   // Phát sĩ số hiện tại trong phòng của từng kênh (`alpha`/`beta`) giúp hai đầu nhận biết trạng thái ghép cặp.
+  // Tin nhắn là JSON text: { type: "peer_count", channel, roomId, count }.
   private notifyPeerCount(channel: LocalRelayChannel, roomId: string) {
     const peers = this.channels[channel].get(roomId);
     if (!peers) return;
@@ -165,6 +203,7 @@ export class LocalDualRelayNode {
           p.socket.send(msg);
         } catch {
           // ignore send errors on stale sockets
+          // Bỏ qua lỗi gửi trên socket đã chết; socket đó sẽ được dọn bởi sự kiện close.
         }
       }
     }
@@ -172,6 +211,7 @@ export class LocalDualRelayNode {
 
   /**
    * Returns live operational metrics for both Alpha and Beta channels.
+   * Đếm tổng số kết nối đang hoạt động bằng cách cộng kích thước các tập peer của mọi phòng.
    */
   getStats(): LocalDualRelayStats {
     let alphaConns = 0;
@@ -203,6 +243,7 @@ export class LocalDualRelayNode {
 
   /**
    * Resets all room assignments and traffic counters (useful for unit tests).
+   * Xóa toàn bộ phòng, đưa bộ đếm byte/chunk và bộ sinh id peer về 0.
    */
   reset() {
     this.channels.alpha.clear();

@@ -1,3 +1,12 @@
+// ============================================================================
+// RelaysView.tsx — Màn hình "Relay & Giám sát mạng".
+// Chức năng chính:
+//   1) Hiển thị & cấu hình Bridge Server origin (cho web/PWA/desktop/APK cũ).
+//   2) Chuyển profile relay: Public relays <-> Local Dual-Relay Lab.
+//   3) Đo RTT thực tế (ping song song) tới mọi node, xếp hạng theo độ trễ và lưu cache.
+//   4) Hiển thị bộ đếm trực tiếp của local dual-relay và giải thích allowlist relay tự host.
+// Lưu ý: trên Android có native direct TCP thì ẩn cấu hình origin / allowlist và khóa profile local.
+// ============================================================================
 import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
@@ -34,20 +43,37 @@ import type { Locale, Translations } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
 import { hasNativeDirectTcp } from "../protocol/croc/native-tcp";
 
+// Props của RelaysView.
 export interface RelaysViewProps {
+  /** Cấu hình công khai của bridge (chứa danh sách relayAddresses) hoặc null nếu chưa tải. */
   bridgeConfig: BridgePublicConfig | null;
+  /** Thống kê cluster relay (bộ đếm alpha/beta) hoặc null nếu không có. */
   relayStatus: RelayClusterStatus | null;
+  /** Profile relay đang chọn. */
   relayProfile: RelayProfileMode;
+  /** Callback đổi profile relay. */
   onChangeRelayProfile: (mode: RelayProfileMode) => void;
+  /** Yêu cầu cha làm mới trạng thái cluster sau khi đo RTT. */
   onRefreshStatus: () => void;
+  /** Thông báo cho cha khi origin bridge được lưu hoặc xóa. */
   onBridgeOriginChanged?: () => void;
+  /** Ngôn ngữ giao diện, mặc định tiếng Việt. */
   locale?: Locale;
 }
 
+// ============================================================================
+// Hàm dựng danh sách node relay ban đầu từ cấu hình bridge và bản dịch:
+//   - Trên nền tảng không có native direct TCP: thêm trước 2 node local alpha/beta
+//     (trỏ 127.0.0.1:3000, kênh ws-dual tương ứng).
+//   - Sau đó thêm từng relay công khai trong bridgeConfig.relayAddresses,
+//     tách host/cổng tại dấu ":" cuối cùng (mặc định cổng 9009 nếu không có).
+// Tất cả node khởi tạo ở trạng thái "idle" với rttMs = null.
+// ============================================================================
 function buildInitialNodes(
   bridgeConfig: BridgePublicConfig | null,
   t: Translations,
 ): RelayNodeEntry[] {
+  // Bước 1: Khởi tạo danh sách node local (rỗng nếu có native direct TCP).
   const nodes: RelayNodeEntry[] = hasNativeDirectTcp()
     ? []
     : [
@@ -73,11 +99,13 @@ function buildInitialNodes(
         },
       ];
 
+  // Bước 2: Duyệt các địa chỉ relay công khai và tách host/port.
   const pub = bridgeConfig?.relayAddresses ?? [];
   pub.forEach((addr, idx) => {
     const lastColon = addr.lastIndexOf(":");
     const host = lastColon > 0 ? addr.slice(0, lastColon) : addr;
     const port = lastColon > 0 ? addr.slice(lastColon + 1) : "9009";
+    // Node công khai đầu tiên mang tên "primary", các node sau đánh số thứ tự.
     nodes.push({
       id: `public-${idx}`,
       name: idx === 0 ? t.relays.publicPrimaryName : `${t.relays.publicNodePrefix}${idx + 1}`,
@@ -91,6 +119,7 @@ function buildInitialNodes(
     });
   });
 
+  // Bước 3: Trả về danh sách node hoàn chỉnh.
   return nodes;
 }
 
@@ -109,12 +138,23 @@ export function RelaysView({
   locale = "vi",
 }: RelaysViewProps) {
   const t = getTranslations(locale);
+  // Có native direct TCP (Android) hay không — quyết định nhiều nhánh UI.
   const androidDirectTcp = hasNativeDirectTcp();
+
+  // ==========================================================================
+  // PHẦN 1: State của component
+  // ==========================================================================
+  // Danh sách node relay kèm kết quả đo RTT gần nhất (khởi tạo từ bridgeConfig).
   const [nodes, setNodes] = useState<RelayNodeEntry[]>(() =>
     buildInitialNodes(bridgeConfig, t),
   );
+  // Cờ báo đang đo RTT tất cả node (khóa nút đo, xoay icon refresh).
   const [probing, setProbing] = useState(false);
 
+  // --- State cấu hình Bridge Server origin ---
+  // savedOrigin: origin người dùng đã lưu (localStorage) hoặc null.
+  // originInput: nội dung ô nhập (ưu tiên savedOrigin, rồi origin cấu hình sẵn).
+  // originTest: trạng thái kiểm tra /healthz (idle/testing/ok/fail/invalid + chi tiết).
   const [savedOrigin, setSavedOrigin] = useState<string | null>(() => loadSavedBridgeOrigin());
   const [originInput, setOriginInput] = useState<string>(
     () => loadSavedBridgeOrigin() ?? configuredBridgeOrigin() ?? "",
@@ -123,10 +163,20 @@ export function RelaysView({
     state: "idle" | "testing" | "ok" | "fail" | "invalid";
     detail?: string;
   }>({ state: "idle" });
+
+  // Các giá trị dẫn xuất về origin:
+  // missingOrigin: chưa lưu origin nhưng môi trường bắt buộc phải có.
+  // activeOrigin: origin đang có hiệu lực (đã lưu hoặc phân giải tự động).
+  // hasConfiguredOrigin: có origin đến từ cấu hình/người dùng (khác same-origin mặc định).
   const missingOrigin = !savedOrigin && needsBridgeOrigin();
   const activeOrigin = savedOrigin ?? resolveBridgeOrigin();
   const hasConfiguredOrigin = Boolean(savedOrigin ?? configuredBridgeOrigin());
 
+  // ==========================================================================
+  // PHẦN 2: Các handler xử lý sự kiện
+  // ==========================================================================
+
+  // Lưu origin bridge: chuẩn hóa & ghi storage; nếu không hợp lệ thì báo "invalid".
   const handleSaveOrigin = (e: React.FormEvent) => {
     e.preventDefault();
     const stored = saveBridgeOrigin(originInput);
@@ -134,12 +184,14 @@ export function RelaysView({
       setOriginTest({ state: "invalid" });
       return;
     }
+    // Thành công: đồng bộ state, reset trạng thái test và báo cha tải lại cấu hình.
     setSavedOrigin(stored);
     setOriginInput(stored);
     setOriginTest({ state: "idle" });
     onBridgeOriginChanged?.();
   };
 
+  // Xóa origin đã lưu: đưa về origin cấu hình sẵn (nếu có) và báo cha.
   const handleClearOrigin = () => {
     clearBridgeOrigin();
     setSavedOrigin(null);
@@ -148,26 +200,37 @@ export function RelaysView({
     onBridgeOriginChanged?.();
   };
 
+  // Kiểm tra kết nối tới origin bằng GET /healthz (hủy sau 5 giây bằng AbortController).
   const handleTestOrigin = async () => {
+    // Bước 1: Xác định target — chuẩn hóa ô nhập nếu có, không thì dùng activeOrigin.
     const target = originInput.trim() ? normalizeBridgeOrigin(originInput) : activeOrigin;
     if (!target) {
       setOriginTest({ state: "invalid" });
       return;
     }
+    // Bước 2: Chuyển trạng thái sang "testing" và tạo timeout hủy request.
     setOriginTest({ state: "testing" });
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 5000);
     try {
+      // Bước 3: Gọi /healthz, coi là OK khi HTTP ok và nội dung đúng là "ok".
       const res = await fetch(`${target}/healthz`, { cache: "no-store", signal: controller.signal });
       const ok = res.ok && (await res.text()).trim() === "ok";
       setOriginTest(ok ? { state: "ok", detail: target } : { state: "fail", detail: `HTTP ${res.status}` });
     } catch (err) {
+      // Bước 4: Lỗi mạng/timeout -> báo "fail" kèm thông điệp lỗi.
       setOriginTest({ state: "fail", detail: err instanceof Error ? err.message : String(err) });
     } finally {
       window.clearTimeout(timer);
     }
   };
 
+  // ==========================================================================
+  // PHẦN 3: Effects
+  // ==========================================================================
+
+  // Effect: dựng lại danh sách node khi bridgeConfig hoặc locale đổi,
+  // giữ lại rttMs/status/error cũ của các node trùng id để không mất kết quả đo.
   useEffect(() => {
     const trans = getTranslations(locale);
     setNodes((prev) => {
@@ -179,11 +242,17 @@ export function RelaysView({
     });
   }, [bridgeConfig, locale]);
 
+  // ==========================================================================
+  // PHẦN 4: Đo RTT tất cả node (useCallback vì phụ thuộc bridgeConfig/locale/refresh)
+  // ==========================================================================
   const handleProbeAll = useCallback(async () => {
     const trans = getTranslations(locale);
+
+    // Bước 1: Bật cờ probing, đặt mọi node sang trạng thái "probing" và xóa lỗi cũ.
     setProbing(true);
     setNodes((prev) => prev.map((n) => ({ ...n, status: "probing", error: undefined })));
 
+    // Bước 2: Ping song song mọi node; lỗi của node nào chỉ ảnh hưởng node đó.
     const current = buildInitialNodes(bridgeConfig, trans);
     const probed = await Promise.all(
       current.map(async (node): Promise<RelayNodeEntry> => {
@@ -206,6 +275,8 @@ export function RelaysView({
       }),
     );
 
+    // Bước 3: Gom RTT vào bảng tra cứu theo nhiều khóa (address, host, id, publicIndex)
+    // để tầng relay-manager có thể tìm lại độ trễ theo bất kỳ cách định danh nào.
     const latenciesRecord: Record<string, number | null> = {};
     for (const p of probed) {
       if (p.rttMs !== null) {
@@ -217,6 +288,7 @@ export function RelaysView({
         }
       }
     }
+    // Bước 4: Lưu cache độ trễ, sắp xếp node theo RTT tăng dần và tắt cờ probing.
     saveRelayLatencies(latenciesRecord);
 
     setNodes(rankRelaysByLatency(probed));
@@ -224,10 +296,17 @@ export function RelaysView({
     setProbing(false);
   }, [bridgeConfig, onRefreshStatus, locale]);
 
+  // Cờ cho biết profile hiện tại là local lab (dùng để tô trạng thái nút chọn).
   const localProfileActive = isLocalLabProfile(relayProfile);
 
+  // ==========================================================================
+  // PHẦN 5: Render giao diện
+  // ==========================================================================
   return (
     <div className="space-y-6">
+      {/* ====================================================================
+          KHU VỰC 1: Tiêu đề trang + nút "Đo RTT" (kích hoạt handleProbeAll)
+          ==================================================================== */}
       {/* Top Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

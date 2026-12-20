@@ -1,11 +1,19 @@
+/*
+ * Điểm vào CSS toàn cục của CrocFlow.
+ * - Nạp Tailwind CSS v4 (@import "tailwindcss").
+ * - Khai báo biến thể dark theo class (.dark trên <html>) do src/lib/theme.ts điều khiển.
+ * - Định nghĩa font, bộ design token (--cf-*), style nền tảng và các lớp tiện ích dùng chung.
+ */
 @import "tailwindcss";
 
 /*
  * CrocFlow Design System — Light & Dark parity.
  * Class-based dark mode toggled on <html> via src/lib/theme.ts.
+ * Biến thể `dark:` của Tailwind sẽ áp dụng khi có class `.dark` trên tổ tiên.
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Khai báo font chữ trong theme Tailwind (sinh tiện ích font-sans / font-mono). */
 @theme {
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -14,6 +22,18 @@
 /* ------------------------------------------------------------------ */
 /* Semantic Design Tokens (--cf-*)                                    */
 /* ------------------------------------------------------------------ */
+
+/*
+ * Bộ token ngữ nghĩa cho theme SÁNG (mặc định trên :root).
+ * Mọi component dùng var(--cf-*) thay vì mã màu cứng để đổi theme đồng bộ.
+ * Nhóm token:
+ * - Nền & bề mặt: bg, surface, surface-muted, surface-hover.
+ * - Chữ: text, text-muted.
+ * - Viền: border, border-strong.
+ * - Màu nhấn & trạng thái: primary, success/info/warning/danger (+ biến thể *-soft).
+ * - Tiện ích: ring (focus), scrim (lớp phủ).
+ * - Hiệu ứng sóng (wave): nền gradient, quầng sáng, scanline, viền, badge, watermark.
+ */
 :root {
   color-scheme: light;
 
@@ -58,6 +78,10 @@
   --cf-wave-watermark: rgb(15 118 110 / 0.055);
 }
 
+/*
+ * Bộ token ghi đè cho theme TỐI khi <html> có class `.dark`.
+ * Cùng tên biến với :root nhưng đảo độ sáng/tương phản cho nền tối.
+ */
 .dark {
   color-scheme: dark;
 
@@ -105,18 +129,27 @@
 /* ------------------------------------------------------------------ */
 /* Base Typography, Focus & Interaction                               */
 /* ------------------------------------------------------------------ */
+
+/*
+ * Lớp base: style mặc định cho thẻ HTML, chữ, focus và tương tác cảm ứng.
+ * Đặt trong @layer base để utility của Tailwind có thể ghi đè khi cần.
+ */
 @layer base {
+  /* Phông mặc định toàn trang; bỏ highlight xanh khi chạm trên mobile. */
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Nền & màu chữ theo token; chuyển màu mượt khi đổi theme. */
   body {
     background-color: var(--cf-bg);
     color: var(--cf-text);
     transition: background-color 0.15s ease, color 0.15s ease;
   }
 
+  /* Khi trang Android đang quét QR: nền trong suốt để lộ camera phía sau,
+     khóa cuộn, ẩn nội dung #root và chỉ hiện lớp overlay quét QR. */
   html.cf-android-qr-scanning,
   body.cf-android-qr-scanning {
     background: transparent !important;
@@ -134,11 +167,13 @@
     visibility: visible !important;
   }
 
+  /* Màu bôi chọn văn bản theo màu nhấn. */
   ::selection {
     background-color: var(--cf-primary);
     color: var(--cf-on-primary);
   }
 
+  /* Tiêu đề: siết khoảng cách chữ và cân bằng dòng. */
   h1,
   h2,
   h3,
@@ -149,6 +184,7 @@
     text-wrap: balance;
   }
 
+  /* Thành phần mã/đơn cách dùng font mono. */
   code,
   pre,
   kbd,
@@ -156,11 +192,13 @@
     font-family: var(--font-mono);
   }
 
+  /* Viền focus rõ ràng cho điều hướng bàn phím (accessibility). */
   :focus-visible {
     outline: 2px solid var(--cf-ring);
     outline-offset: 2px;
   }
 
+  /* Loại bỏ độ trễ double-tap trên các phần tử tương tác (mobile). */
   button,
   a,
   [role="button"],
@@ -170,12 +208,14 @@
     touch-action: manipulation;
   }
 
+  /* Con trỏ dạng bàn tay cho phần tử có thể bấm (trừ khi bị vô hiệu hóa). */
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   a[href] {
     cursor: pointer;
   }
 
+  /* Màu checkbox/radio theo màu nhấn của theme. */
   input[type="checkbox"],
   input[type="radio"] {
     accent-color: var(--cf-primary);
@@ -185,6 +225,8 @@
 /* ------------------------------------------------------------------ */
 /* Shared Utility & Accessibility Classes                             */
 /* ------------------------------------------------------------------ */
+
+/* Liên kết "bỏ qua tới nội dung chính": ẩn phía trên màn hình, hiện khi được focus. */
 .cf-skip-link {
   position: fixed;
   left: 16px;
@@ -205,20 +247,25 @@
   top: 16px;
 }
 
+/* Thẻ nội dung dùng chung: nền surface, viền mảnh, bo góc lớn. */
 .cf-card {
   background-color: var(--cf-surface);
   border: 1px solid var(--cf-border);
   border-radius: 16px;
 }
 
+/* Chữ số bằng độ rộng cố định — tránh nhảy layout khi số liệu thay đổi liên tục. */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+/* Đệm dưới an toàn cho vùng tai thỏ/thanh cử chỉ trên thiết bị có notch (iOS/Android). */
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Nền bề mặt hiệu ứng sóng: 2 lớp quầng radial + gradient chéo 3 màu và viền theo theme.
+   Các biến --cf-wave-* được định nghĩa ở :root và .dark phía trên. */
 .cf-wave-surface {
   position: relative;
   overflow: hidden;
@@ -229,6 +276,7 @@
   border-color: var(--cf-wave-border);
 }
 
+/* Hiệu ứng đường quét (scanline) mô phỏng màn hình telemetry: sọc ngang 1px lặp mỗi 3px. */
 .cf-wave-scanlines {
   background-image: repeating-linear-gradient(
     0deg,
@@ -239,6 +287,7 @@
   );
 }
 
+/* Tôn trọng tùy chọn "giảm chuyển động" của hệ điều hành: vô hiệu hóa animation/transition. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,24 +1,40 @@
+// ============================================================================
+// PWAInstallButton.tsx — Nút cài đặt ứng dụng PWA và chỉ báo trạng thái offline.
+//   - PWAInstallButton: dùng hook usePWAInstall; nếu trình duyệt hỗ trợ prompt cài đặt
+//     thì gọi promptInstall(), ngược lại mở modal hướng dẫn thủ công (iOS hoặc
+//     Android/desktop). Khi đã cài (isInstalled) thì ẩn hoàn toàn.
+//   - OfflineIndicator: dùng hook useOnlineStatus; chỉ hiện banner cảnh báo khi mất mạng.
+// ============================================================================
 import { useEffect, useState } from "react";
 import { Download, Share, X, WifiOff } from "lucide-react";
 import { usePWAInstall, useOnlineStatus } from "../hooks/usePWAInstall";
 import { getTranslations, type Locale } from "../lib/i18n";
 
+// Props của PWAInstallButton.
 export interface PWAInstallButtonProps {
+  /** Biến thể gọn (chỉ icon + nhãn ngắn, padding nhỏ hơn). */
   compact?: boolean;
+  /** Cách chọn biến thể mới; nếu có sẽ ghi đè prop `compact`. */
   variant?: "compact" | "card";
+  /** Ngôn ngữ giao diện, mặc định tiếng Việt. */
   locale?: Locale;
 }
 
+// Nút cài đặt PWA kèm modal hướng dẫn cài đặt thủ công.
 export function PWAInstallButton({
   compact = false,
   variant,
   locale = "vi",
 }: PWAInstallButtonProps) {
+  // Trạng thái cài đặt từ hook PWA: có thể prompt, đã cài, là iOS, hàm kích hoạt prompt.
   const { canInstall, isInstalled, isIOS, promptInstall } = usePWAInstall();
+  // Đóng/mở modal hướng dẫn cài đặt thủ công.
   const [showGuideModal, setShowGuideModal] = useState(false);
   const t = getTranslations(locale);
+  // Xác định biến thể gọn: ưu tiên `variant` nếu được truyền, nếu không dùng `compact`.
   const isCompact = variant ? variant === "compact" : compact;
 
+  // Effect: gắn listener Escape khi modal đang mở để đóng nhanh; gỡ khi đóng/unmount.
   useEffect(() => {
     if (!showGuideModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -28,10 +44,12 @@ export function PWAInstallButton({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showGuideModal]);
 
+  // Nếu ứng dụng đã được cài đặt thì không cần hiển thị nút nữa.
   if (isInstalled) {
     return null;
   }
 
+  // Xử lý click: có prompt gốc thì gọi ngay, không thì mở modal hướng dẫn thủ công.
   const handleClick = async () => {
     if (canInstall) {
       await promptInstall();
@@ -42,6 +60,7 @@ export function PWAInstallButton({
 
   return (
     <>
+      {/* Nút kích hoạt cài đặt (nhãn ngắn/dài tùy biến thể) */}
       <button
         type="button"
         onClick={() => void handleClick()}
@@ -54,6 +73,7 @@ export function PWAInstallButton({
         <span>{isCompact ? t.pwa.installCompactBtn : t.pwa.installFullBtn}</span>
       </button>
 
+      {/* Modal hướng dẫn cài PWA thủ công */}
       {showGuideModal && (
         <div
           role="dialog"
@@ -62,10 +82,12 @@ export function PWAInstallButton({
           onClick={() => setShowGuideModal(false)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--cf-scrim)] p-4"
         >
+          {/* Nội dung modal; stopPropagation để click bên trong không đóng modal */}
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5 text-[var(--cf-text)] shadow-lg"
           >
+            {/* Đầu modal: tiêu đề, phụ đề và nút đóng X */}
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-[var(--cf-text)]">
@@ -85,6 +107,7 @@ export function PWAInstallButton({
               </button>
             </div>
 
+            {/* Các bước cài đặt: iOS dùng nút Chia sẻ, còn lại dùng menu trình duyệt */}
             {isIOS ? (
               <ol className="mt-4 space-y-2.5 text-xs leading-relaxed text-[var(--cf-text)]">
                 <li className="flex items-start gap-2.5">
@@ -146,6 +169,7 @@ export function PWAInstallButton({
               </ol>
             )}
 
+            {/* Chân modal: nút "Đã hiểu" đóng hướng dẫn */}
             <div className="mt-5 flex justify-end">
               <button
                 type="button"
@@ -162,9 +186,11 @@ export function PWAInstallButton({
   );
 }
 
+// Banner cố định báo mất kết nối mạng; tự ẩn khi trực tuyến trở lại.
 export function OfflineIndicator({ locale = "vi" }: { locale?: Locale }) {
   const isOnline = useOnlineStatus();
   const t = getTranslations(locale);
+  // Không render gì khi đang online.
   if (isOnline) return null;
 
   return (

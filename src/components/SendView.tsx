@@ -87,57 +87,99 @@ export function SendView({
   locale = "vi",
 }: SendViewProps) {
   const t = getTranslations(locale);
+  // Hàm dịch theo locale hiện tại (mặc định "vi").
+
+  // ===== STATE: chế độ truyền và dữ liệu người dùng chọn =====
+  // Mode thao tác: "standard" (giao thức croc gốc, XXH64, 1 relay) hoặc "enhanced"
+  // (Folder Manifest + SHA-256 + Dual-Relay Alpha/Beta). Mặc định ưu tiên "enhanced".
   const [mode, setMode] = useState<SendMode>("enhanced");
+  // Loại payload chỉ dùng cho Standard Mode: gửi danh sách file hay gửi văn bản thuần.
   const [payloadKind, setPayloadKind] = useState<StandardPayloadKind>("files");
+  // Danh sách File người dùng đã thêm (kéo-thả, chọn file, hoặc chọn thư mục).
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  // Nội dung văn bản khi gửi payload dạng text ở Standard Mode.
   const [textPayload, setTextPayload] = useState("");
+  // Codephrase (mã phiên) dùng làm secret trao đổi giữa máy gửi và máy nhận;
+  // khởi tạo bằng một mã ngẫu nhiên hợp lệ ngay lần render đầu tiên.
   const [codephrase, setCodephrase] = useState<string>(() => generateCode());
+  // Bật/tắt Dual-Relay (dùng đồng thời Relay Alpha + Beta) ở Enhanced Mode.
   const [dualRelay, setDualRelay] = useState(true);
+  // Bật/tắt việc nhắm Codephrase vào Relay Node có RTT thấp nhất (khi dùng public relays).
   const [targetFastestRelay, setTargetFastestRelay] = useState(true);
+  // Kích thước mỗi chunk dữ liệu cho Enhanced Mode (mặc định 64 KiB).
   const [chunkSize, setChunkSize] = useState<number>(64 * 1024);
+  // Thông tin Relay Node tối ưu đã được chọn để sinh Codephrase (index, host, RTT);
+  // null nghĩa là không ở chế độ tối ưu hoặc chưa chọn được relay nào.
   const [optimizedRelay, setOptimizedRelay] = useState<{
     index: number;
     host: string;
     rttMs: number;
   } | null>(null);
+  // Cặp RTT (ms) đã phân giải cho hai kênh Alpha/Beta, truyền xuống StreamInspectorDrawer.
   const [streamPairRtts, setStreamPairRtts] = useState<{
     alphaRttMs: number | null;
     betaRttMs: number | null;
   }>({ alphaRttMs: null, betaRttMs: null });
 
+  // Danh sách Peer Preset (máy nhận quen thuộc) nạp từ bộ nhớ cục bộ ban đầu.
   const [peerPresets, setPeerPresets] = useState<PeerPreset[]>(() => loadPeerPresets());
+  // Peer đang được chọn làm đích gửi; null nếu không chọn peer nào.
   const [activePeer, setActivePeer] = useState<PeerPreset | null>(null);
 
+  // ===== STATE: trạng thái truyền, thông báo và tiến độ =====
+  // busy = đang có phiên truyền chạy (khóa các control và đổi nút thành Cancel).
   const [busy, setBusy] = useState(false);
+  // Dòng trạng thái hiện tại do protocol callbacks (onStatus) cập nhật liên tục.
   const [statusText, setStatusText] = useState("");
+  // Thông báo lỗi hiển thị cho người dùng (validate hoặc lỗi từ protocol).
   const [errorText, setErrorText] = useState<string | null>(null);
+  // Thông báo thành công sau khi truyền xong.
   const [successText, setSuccessText] = useState<string | null>(null);
 
+  // Tiến độ của Standard Mode (từng file/byte từ sendFiles onProgress).
   const [stdProgress, setStdProgress] = useState<CrocFileProgress | null>(null);
+  // Tiến độ của Enhanced Mode (chunk, từng file, trạng thái Alpha/Beta từ onProgress).
   const [enhProgress, setEnhProgress] = useState<EnhancedProgress | null>(null);
+  // Tracker đo tốc độ/ETA theo thời gian trượt; gán mới mỗi khi bắt đầu phiên truyền.
   const metricsTrackerRef = useRef<RollingMetricsTracker | null>(null);
+  // Metrics (tốc độ, ETA, cờ stalled) được hook rolling-metrics tính định kỳ khi busy.
   const [metrics, setMetrics] = useRollingMetrics(metricsTrackerRef, busy);
+  // Nhãn item vừa sao chép ("code"/"cli"/"link") để hiện icon check tạm thời.
   const [copiedItem, setCopiedItem] = useState<string | null>(null);
+  // Cờ kéo-thả file đang nằm trên vùng dropzone.
   const [isDragging, setIsDragging] = useState(false);
+  // Mở/đóng modal QR & chia sẻ.
   const [showQRModal, setShowQRModal] = useState(false);
 
+  // ===== REFS: điều khiển hủy, handle nâng cao và input ẩn =====
+  // AbortController của phiên đang chạy; dùng để hủy prepareFiles/sendFiles/sendEnhancedTransfer.
   const abortRef = useRef<AbortController | null>(null);
+  // Handle điều khiển Enhanced transfer (cancel, simulateAlphaDisconnect) sau khi onHandleReady.
   const enhancedHandleRef = useRef<EnhancedControlHandle | null>(null);
+  // Ref tới input chọn file ẩn và input chọn thư mục ẩn.
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
   // Bộ đếm đơn điệu và cờ khóa mã nhằm chống race condition khi probe độ trễ bất đồng bộ:
   // nếu người dùng tự sửa, sao chép, mở QR Codephrase, hoặc đang truyền thì mã hiển thị không bao giờ bị ghi đè ngầm.
+  // Mirror các state cần đọc trong callback async/probe mà không gây stale closure.
   const targetFastestRelayRef = useRef(targetFastestRelay);
   targetFastestRelayRef.current = targetFastestRelay;
   const busyRef = useRef(busy);
   busyRef.current = busy;
+  // Số thứ tự lượt sinh Codephrase: tăng mỗi lần sinh/sửa để phát hiện kết quả async đã cũ.
   const codeGenSeqRef = useRef(0);
+  // Cờ khóa Codephrase: true khi người dùng đã sửa/paste/copy/mở QR hoặc bắt đầu truyền,
+  // ngăn probe nền ghi đè mã đang hiển thị.
   const userEditedCodeRef = useRef(false);
+  // Đảm bảo chỉ tự sinh Codephrase một lần lúc mount.
   const initialAutoCodeDoneRef = useRef(false);
+  // Thời điểm mount, dùng kiểm tra cửa sổ 300ms cho lần sinh mã tự động đầu tiên.
   const mountedAtRef = useRef(Date.now());
+  // Tăng giá trị để buộc useMemo tính lại fastestProbedRelay sau khi probe RTT nền xong.
   const [probedLatenciesVersion, setProbedLatenciesVersion] = useState(0);
 
+  // Tìm Relay Node nhanh nhất từ bảng RTT đã lưu (localStorage) và danh sách relay của bridge.
   const fastestProbedRelay = useMemo(() => {
     void probedLatenciesVersion;
     const relayAddresses = bridgeConfig?.relayAddresses ?? [];
@@ -149,18 +191,22 @@ export function SendView({
   // chọn trước Relay Node có RTT thấp nhất rồi tìm Codephrase có hàm băm relayIndex trỏ đúng vào nút đó.
   const autoGenerateCode = useCallback(
     async (targetMode: SendMode = mode, probeIfMissing = false) => {
+      // Tăng seq để mọi lượt sinh cũ đang await sẽ tự nhận ra mình lỗi thời.
       const seq = ++codeGenSeqRef.current;
       // Kiểm tra lượt sinh hiện tại đã lỗi thời chưa (có lượt mới hơn, đang truyền, hoặc người dùng đã khóa/sửa Codephrase).
       const isStale = () =>
         codeGenSeqRef.current !== seq || busyRef.current || userEditedCodeRef.current;
 
       const relayAddresses = bridgeConfig?.relayAddresses ?? [];
+      // Nhánh 1: Native Direct TCP (không qua relay public/local-lab) -> chỉ cần mã ngẫu nhiên thường.
       if (hasNativeDirectTcp() && !isLocalLabProfile(relayProfile)) {
         if (isStale()) return;
         setOptimizedRelay(null);
         setCodephrase(generateCode());
         return;
       }
+      // Nhánh 2: Có relay công cộng và đang ở chế độ cho phép tối ưu theo RTT
+      // (Standard luôn tối ưu; Enhanced chỉ khi người dùng bật "targetFastestRelay").
       const shouldOptimizePublic =
         !isLocalLabProfile(relayProfile) &&
         relayAddresses.length > 0 &&
@@ -176,6 +222,7 @@ export function SendView({
           return;
         }
         if (!fastest && probeIfMissing) {
+          // Người dùng chủ động bấm tạo lại mã: probe đồng bộ (await) rồi mới chọn relay nhanh nhất.
           try {
             latencies = await probePublicRelays(relayAddresses);
             setProbedLatenciesVersion((v) => v + 1);
@@ -186,6 +233,7 @@ export function SendView({
         }
         if (isStale()) return;
         if (fastest) {
+          // Sinh Codephrase sao cho hàm băm relayIndex trỏ đúng vào Relay Node nhanh nhất.
           const optimized = await generateOptimizedCodephrase(
             fastest.index,
             relayAddresses.length,
@@ -196,6 +244,7 @@ export function SendView({
           return;
         }
       }
+      // Nhánh 3: Không tối ưu được (không có RTT/không có relay) -> sinh mã ngẫu nhiên nếu được yêu cầu.
       if (isStale()) return;
       setOptimizedRelay(null);
       if (probeIfMissing) {
@@ -205,6 +254,7 @@ export function SendView({
     [bridgeConfig, mode, relayProfile],
   );
 
+  // Effect 1: đồng bộ Codephrase nạp sẵn từ ngoài (prefill) và tự sinh mã tối ưu lần đầu.
   useEffect(() => {
     if (prefillCode) {
       // Đánh dấu Codephrase đã được nạp sẵn từ ngoài để hủy mọi probe tự động sinh mã đang chạy dở.
@@ -216,9 +266,11 @@ export function SendView({
       onClearPrefill?.();
       return;
     }
+    // Chỉ tự sinh mã lần đầu khi chưa bị người dùng sửa và không đang truyền.
     if (!initialAutoCodeDoneRef.current && !userEditedCodeRef.current && !busyRef.current) {
       if (bridgeConfig && bridgeConfig.relayAddresses.length > 0) {
         initialAutoCodeDoneRef.current = true;
+        // Chỉ chạy trong 300ms đầu sau mount để tránh probe lại mỗi lần quay lại view.
         if (Date.now() - mountedAtRef.current <= 300) {
           void autoGenerateCode(mode, false);
         }
@@ -226,10 +278,12 @@ export function SendView({
     }
   }, [prefillCode, onClearPrefill, autoGenerateCode, mode, bridgeConfig]);
 
+  // Effect 2: khi người dùng chọn một Peer Preset từ view khác (ví dụ lịch sử), nạp peer vào đây.
   useEffect(() => {
     if (selectedPeer) {
       setActivePeer(selectedPeer);
       touchPeerPreset(selectedPeer.id);
+      // Nếu peer thích một relay profile khác, yêu cầu đổi profile và đồng bộ lên App.
       if (
         selectedPeer.preferredRelayProfile &&
         onChangeRelayProfile &&
@@ -241,6 +295,7 @@ export function SendView({
     }
   }, [selectedPeer, onChangeRelayProfile, relayProfile, onClearSelectedPeer]);
 
+  // Chọn/bỏ chọn peer trong dropdown; cập nhật preset "mới dùng" và đổi relay profile theo peer.
   const handleSelectPeerPreset = (peer: PeerPreset | null) => {
     setActivePeer(peer);
     if (peer) {
@@ -256,11 +311,13 @@ export function SendView({
     }
   };
 
+  // Người dùng chủ động tạo lại Codephrase: mở khóa cờ sửa tay và bắt buộc probe nếu thiếu RTT.
   const regenerateCode = () => {
     userEditedCodeRef.current = false;
     void autoGenerateCode(mode, true);
   };
 
+  // Sao chép một giá trị (code/cli/link) vào clipboard và hiện trạng thái "đã copy" 1.8 giây.
   const copyText = async (label: string, value: string) => {
     // Khóa codephrase hiện tại sau khi người dùng đã sao chép để chia sẻ cho máy nhận.
     userEditedCodeRef.current = true;
@@ -273,6 +330,7 @@ export function SendView({
     }
   };
 
+  // Thêm file vào danh sách chọn, chống trùng theo đường dẫn tương đối (thư mục) hoặc tên file.
   const addFiles = (incoming: FileList | File[]) => {
     const list = Array.from(incoming);
     if (list.length === 0) return;
@@ -295,20 +353,26 @@ export function SendView({
     setSuccessText(null);
   };
 
+  // Xóa một file khỏi danh sách theo chỉ số.
   const removeFile = (index: number) => {
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // Tổng kích thước các file đã chọn (byte) và số byte UTF-8 của văn bản (để validate giới hạn).
   const totalSelectedBytes = selectedFiles.reduce((acc, f) => acc + f.size, 0);
   const textByteCount = new TextEncoder().encode(textPayload).byteLength;
 
+  // Link chia sẻ mở ReceiveView với sẵn codephrase và mode (dùng cho nút copy link trong modal QR).
   const shareUrl =
     typeof window !== "undefined"
       ? `${shareLinkOrigin()}/?code=${encodeURIComponent(codephrase.trim())}&mode=${mode}`
       : "";
 
+  // Lệnh CLI tương đương để máy nhận có thể nhận qua croc.
   const cliCommand = `croc ${codephrase.trim()}`;
 
+  // Hủy phiên đang chạy: aborts controller gốc và yêu cầu handle Enhanced cancel,
+  // đồng thời nhả trạng thái busy và cập nhật dòng trạng thái "đã hủy".
   const handleCancel = useCallback(() => {
     abortRef.current?.abort();
     enhancedHandleRef.current?.cancel();
@@ -316,6 +380,7 @@ export function SendView({
     setStatusText(t.send.cancelledStatus);
   }, [t.send.cancelledStatus]);
 
+  // Phím tắt: Escape đóng modal QR nếu đang mở, nếu không thì hủy phiên đang truyền.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -332,26 +397,43 @@ export function SendView({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showQRModal, busy, handleCancel]);
 
+  // Giả lập ngắt Relay Alpha (chỉ có ý nghĩa ở Enhanced Dual-Relay) để kiểm chứng Failover sang Beta.
   const handleSimulateAlphaDisconnect = () => {
     enhancedHandleRef.current?.simulateAlphaDisconnect();
   };
 
+  // ============================================================================
+  // handleStartSend: Điểm vào chính khi người dùng bấm "Gửi".
+  // Chịu trách nhiệm:
+  //  - Reset toàn bộ trạng thái UI/tiến độ/metrics của phiên trước.
+  //  - Validate Codephrase, payload (file/text) và cấu hình relay.
+  //  - Phân nhánh theo mode: Standard (croc gốc) hoặc Enhanced (dual-relay).
+  //  - Ghi lịch sử truyền, cập nhật thông báo thành công/lỗi, dọn dẹp trong finally.
+  // ============================================================================
   const handleStartSend = async () => {
+    // ---------- PHẦN 1: Reset trạng thái phiên trước ----------
     setErrorText(null);
     setSuccessText(null);
     setStdProgress(null);
     setEnhProgress(null);
+    // Tạo tracker mới để đo tốc độ/ETA riêng cho phiên này.
     metricsTrackerRef.current = new RollingMetricsTracker();
     setMetrics({ speedBps: 0, etaSeconds: null, isStalled: false });
 
+    // ---------- PHẦN 2: Validate Codephrase ----------
     const secret = codephrase.trim();
     if (!isCodephrase(secret)) {
       setErrorText(t.send.invalidCodeError);
       return;
     }
+    // Khóa mã để không bị probe nền ghi đè trong/sau khi truyền.
     userEditedCodeRef.current = true;
 
+    // ============================================================================
+    // NHÁNH A: STANDARD MODE (croc gốc, mã hóa PAKE, kiểm tra XXH64, 1 relay)
+    // ============================================================================
     if (mode === "standard") {
+      // Bước A1: Validate payload theo loại đã chọn (files hoặc text).
       if (payloadKind === "files" && selectedFiles.length === 0) {
         setErrorText(t.send.noFilesStandardError);
         return;
@@ -366,20 +448,30 @@ export function SendView({
           return;
         }
       }
+      // Bước A2: Standard Mode bắt buộc có bridge + danh sách relay công cộng.
       if (!bridgeConfig || bridgeConfig.relayAddresses.length === 0) {
         setErrorText(publicRelayUnavailableMessage(locale));
         return;
       }
 
+      // Bước A3: Tạo AbortController cho toàn bộ phiên và bật cờ busy.
       const controller = new AbortController();
       abortRef.current = controller;
       setBusy(true);
       try {
+        // Bước A4: Chuẩn bị payload -> danh sách PreparedFile.
+        // - Text: prepareText mã hóa văn bản thành file ảo để gửi qua cùng pipeline.
+        // - Files: prepareFiles đọc metadata/nội dung file và tính hash.
+        // onStatus nhận thông báo tiến trình chuẩn bị; signal cho phép hủy giữa chừng.
         const prepared =
           payloadKind === "text"
             ? await prepareText(textPayload, { onStatus: setStatusText }, controller.signal)
             : await prepareFiles(selectedFiles, { onStatus: setStatusText }, controller.signal);
 
+        // Bước A5: Dựng URL WebSocket của bridge và gọi sendFiles (offer/accept + truyền dữ liệu).
+        // Các callback:
+        //  - onStatus: cập nhật dòng trạng thái.
+        //  - onProgress: cập nhật thanh tiến độ chuẩn (stdProgress) và metrics tốc độ/ETA.
         const bridgeURL = bridgeWsURL("/ws");
 
         await sendFiles({
@@ -404,6 +496,7 @@ export function SendView({
           },
         });
 
+        // Bước A6: Truyền xong -> tính tổng byte, cập nhật peer preset và ghi lịch sử.
         const totalBytes = prepared.reduce((acc, f) => acc + f.size, 0);
         const recordedAlias = activePeer ? `${deviceAlias} → ${activePeer.alias}` : deviceAlias;
         if (activePeer) {
@@ -429,22 +522,28 @@ export function SendView({
         onHistoryUpdated();
         setSuccessText(t.send.standardSuccess);
       } catch (err) {
+        // Bỏ qua AbortError (người dùng chủ động hủy), các lỗi khác hiển thị thông báo.
         if (!(err instanceof DOMException && err.name === "AbortError")) {
           setErrorText(err instanceof Error ? err.message : String(err));
         }
       } finally {
+        // Dọn dẹp: nhả busy và xóa AbortController của phiên.
         setBusy(false);
         abortRef.current = null;
       }
       return;
     }
 
-    // Enhanced Mode: Folder Manifest + SHA-256 + Dual-Relay Transfer
+    // ============================================================================
+    // NHÁNH B: ENHANCED MODE (Folder Manifest + SHA-256 + Dual-Relay Transfer)
+    // ============================================================================
+
+    // Bước B1: Validate bắt buộc phải có ít nhất một file.
     if (selectedFiles.length === 0) {
       setErrorText(t.send.noFilesEnhancedError);
       return;
     }
-    // Chuẩn bị ngữ cảnh Relay cho Enhanced Mode theo Hồ Sơ Relay đang chọn (`public` hoặc `local-lab`):
+    // Bước B2: Chuẩn bị ngữ cảnh Relay cho Enhanced Mode theo Hồ Sơ Relay đang chọn (`public` hoặc `local-lab`):
     // phân giải cặp Relay Alpha/Beta công cộng (nếu cần) và trích xuất RTT đo được cho từng kênh.
     let relayContext: Awaited<ReturnType<typeof prepareEnhancedRelayContext>>;
     try {
@@ -460,15 +559,24 @@ export function SendView({
       return;
     }
 
+    // Bước B3: Tạo AbortController và bật busy cho phiên Enhanced.
     const controller = new AbortController();
     abortRef.current = controller;
     setBusy(true);
     try {
+      // Bước B4: Chuyển danh sách File thành manifest inputs (relativePath, size, nội dung)
+      // để phía Enhanced dựng FolderManifest + hash SHA-256.
       const inputs = await filesToManifestInputs(selectedFiles);
       const wsDualUrl = bridgeWsURL("/ws-dual");
       // Cập nhật RTT của cặp kênh Alpha/Beta để StreamInspectorDrawer hiển thị ngay khi Phiên Truyền chạy.
       setStreamPairRtts(relayContext.streamPairRtts);
 
+      // Bước B5: Gọi sendEnhancedTransfer - thực hiện bắt tay (offer/accept), truyền chunk
+      // song song/qua hai relay Alpha & Beta, hỗ trợ resume và failover.
+      // Callbacks:
+      //  - onStatus: trạng thái hiện tại.
+      //  - onProgress: cập nhật enhProgress, từng file và metrics tốc độ/ETA.
+      //  - onHandleReady: lưu handle điều khiển để Cancel / giả lập ngắt Alpha.
       const res = await sendEnhancedTransfer({
         files: inputs,
         codephrase: secret,
@@ -492,6 +600,7 @@ export function SendView({
         },
       });
 
+      // Bước B6: Truyền xong -> ghi lịch sử (phân biệt resumed nếu có chunk bỏ qua) + thông báo tổng kết.
       const recordedAlias = activePeer ? `${deviceAlias} → ${activePeer.alias}` : deviceAlias;
       if (activePeer) {
         touchPeerPreset(activePeer.id);
@@ -518,16 +627,22 @@ export function SendView({
         `${t.send.sendSuccess} ${res.manifest.totalFiles} ${t.send.moreFilesSuffix} (${formatBytes(res.manifest.totalBytes)}) · ${t.streamInspector.relayAlpha}: ${res.alphaDelivered} · ${t.streamInspector.relayBeta}: ${res.betaDelivered}${res.failoverRerouted > 0 ? ` · ${t.streamInspector.failover}: ${res.failoverRerouted}` : ""}${res.resumedChunks > 0 ? ` · ${t.streamInspector.resumeDb}: ${res.resumedChunks}` : ""}.`,
       );
     } catch (err) {
+      // Bỏ qua AbortError; lỗi khác hiển thị cho người dùng.
       if (!(err instanceof DOMException && err.name === "AbortError")) {
         setErrorText(err instanceof Error ? err.message : String(err));
       }
     } finally {
+      // Dọn dẹp: nhả busy, xóa controller và handle Enhanced.
       setBusy(false);
       abortRef.current = null;
       enhancedHandleRef.current = null;
     }
   };
 
+  // Tính % tiến độ tổng:
+  // - Standard: totalBytes / totalSize (byte đã truyền).
+  // - Enhanced: completedChunks / totalChunks (theo chunk hoàn tất).
+  // - Kẹp tối đa 100 để tránh vượt do sai số callback.
   const progressPercent =
     mode === "standard" && stdProgress && stdProgress.totalSize > 0
       ? Math.min(100, Math.round((stdProgress.totalBytes / stdProgress.totalSize) * 100))
@@ -535,6 +650,9 @@ export function SendView({
         ? Math.min(100, Math.round((enhProgress.completedChunks / enhProgress.totalChunks) * 100))
         : 0;
 
+  // Danh sách tiến độ từng file cho thanh progress chi tiết (chỉ khi có >1 file):
+  // - Standard: suy ra từ stdProgress (fileIndex/fileBytes) trên danh sách file gốc.
+  // - Enhanced: ưu tiên enhProgress.fileProgress do protocol cung cấp; nếu chưa có thì tạo placeholder.
   const fileProgressList = useMemo<FileProgress[]>(() => {
     if (mode === "standard") {
       if (selectedFiles.length <= 1 || !stdProgress) return [];
@@ -580,6 +698,7 @@ export function SendView({
       </div>
 
       {/* Compact Segmented Mode Selector with Info Modal */}
+      {/* Chọn chế độ truyền Standard/Enhanced; đổi sang Standard sẽ tự sinh lại Codephrase tối ưu. */}
       <ModeSelector
         mode={mode}
         onChangeMode={(newMode) => {
@@ -603,7 +722,7 @@ export function SendView({
           onChangeRelayProfile={onChangeRelayProfile}
         />
 
-        {/* Payload Selector Header */}
+        {/* Header chọn payload: Standard hiện tab Files/Text; Enhanced hiện các tùy chọn Dual-Relay, relay nhanh nhất (kèm badge RTT) và kích thước chunk. */}
         {mode === "standard" ? (
           <div
             role="tablist"
@@ -694,6 +813,7 @@ export function SendView({
         )}
 
         {/* File / Folder Dropzone or Textarea */}
+        {/* Vùng nhập payload: Standard+Text hiện textarea (giới hạn 1 MiB); còn lại hiện dropzone + danh sách file. */}
         {mode === "standard" && payloadKind === "text" ? (
           <div className="space-y-2">
             <label
@@ -865,6 +985,8 @@ export function SendView({
 
         {/* Streamlined Transfer Target Bar */}
         <div className="mt-5 rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4">
+          {/* Ô Codephrase: người dùng có thể sửa/paste tay (sẽ khóa mã và hủy tối ưu relay),
+              kèm nút tạo lại mã và nút copy. Bên phải là chọn Peer Preset và nút mở QR. */}
           <div className="flex flex-col gap-3.5 lg:flex-row lg:items-end lg:justify-between">
             {/* Left: Codephrase display & actions */}
             <div className="flex-1">
@@ -1055,6 +1177,7 @@ export function SendView({
         )}
 
         {/* Primary Action Bar */}
+        {/* Nút hành động chính: bắt đầu gửi / hủy phiên; ở Enhanced+dualRelay có thể giả lập ngắt Alpha để test failover. */}
         <div className="mt-5 flex flex-wrap items-center gap-3">
           {!busy ? (
             <button
@@ -1092,6 +1215,8 @@ export function SendView({
         </div>
 
         {/* Live Progress & Feedback */}
+        {/* Khu vực phản hồi trực tiếp: trạng thái, tốc độ/ETA/stalled từ metrics, progress tổng,
+            StreamInspectorDrawer (Enhanced), tiến độ từng file và thông báo lỗi/thành công. */}
         {(busy || statusText || errorText || successText) && (
           <div className="mt-5 space-y-3 rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4">
             {/* Primary Calm Telemetry */}

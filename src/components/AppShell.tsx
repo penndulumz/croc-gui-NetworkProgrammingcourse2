@@ -1,3 +1,19 @@
+/**
+ * AppShell.tsx
+ * ---------------------------------------------------------------------------
+ * Khung giao diện chính (application shell) bao quanh mọi màn hình CrocFlow.
+ *
+ * Nhiệm vụ:
+ * - Cung cấp header dính trên cùng gồm: logo CrocFlow, điều hướng 5 tab trên
+ *   desktop, nút chuyển sáng/tối, nút chuyển ngôn ngữ VI/EN và slot hành động.
+ * - Cung cấp thanh trạng thái phụ (subbar): tình trạng bridge, bí danh thiết bị,
+ *   và pill trạng thái hồ sơ relay có thể bấm để mở tab "relays".
+ * - Cung cấp thanh điều hướng đáy 5 tab trên mobile/tablet (< lg).
+ * - Bọc nội dung trang trong thẻ <main id="main-content"> cùng skip-link.
+ *
+ * Component này chỉ nhận props và gọi callback; không tự quản lý điều hướng
+ * hay theme mà để App điều khiển (controlled component).
+ */
 import React from "react";
 import {
   ArrowDownToLine,
@@ -19,6 +35,10 @@ import type { Locale } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
 import { hasNativeDirectTcp } from "../protocol/croc/native-tcp";
 
+/**
+ * Ánh xạ mỗi điểm đến điều hướng (NavDestinationId) sang icon lucide tương ứng.
+ * Dùng chung cho cả thanh nav desktop và thanh nav đáy mobile.
+ */
 const NAV_ICONS: Record<NavDestinationId, React.ComponentType<{ className?: string }>> = {
   send: ArrowUpFromLine,
   receive: ArrowDownToLine,
@@ -27,17 +47,38 @@ const NAV_ICONS: Record<NavDestinationId, React.ComponentType<{ className?: stri
   docs: BookOpen,
 };
 
+/**
+ * Props của AppShell.
+ * - Phần điều hướng: activeNav (tab hiện tại) và onSelectNav (callback đổi tab).
+ * - Phần giao diện: theme/onToggleTheme (chế độ sáng tối), locale/onToggleLocale
+ *   (ngôn ngữ hiện tại và hàm đảo ngôn ngữ).
+ * - Phần trạng thái: bridgeHealthy (null = đang kết nối, true = OK, false = lỗi),
+ *   relayProfile (hồ sơ relay đang dùng), deviceAlias (tên thiết bị hiển thị).
+ * - topBarAction: node tùy chọn để chèn thêm nút vào góc phải header (ví dụ PWA).
+ * - children: nội dung màn hình hiện tại được bọc trong <main>.
+ */
 export interface AppShellProps {
+  /** ID tab điều hướng đang hoạt động. */
   activeNav: NavDestinationId;
+  /** Gọi khi người dùng chọn một tab điều hướng (desktop, mobile, hoặc link logo). */
   onSelectNav: (nav: NavDestinationId) => void;
+  /** Chế độ màu hiện tại; mặc định "light". */
   theme?: ThemeMode;
+  /** Hàm đảo theme; nếu không truyền thì ẩn nút chuyển theme. */
   onToggleTheme?: () => void;
+  /** Ngôn ngữ hiện tại ("vi" | "en"). */
   locale: Locale;
+  /** Hàm đảo ngôn ngữ VI ↔ EN. */
   onToggleLocale: () => void;
+  /** Trạng thái bridge: null = đang kết nối, true = khỏe, false = mất kết nối. */
   bridgeHealthy: boolean | null;
+  /** Hồ sơ relay đang chọn (public hoặc local lab). */
   relayProfile?: RelayProfileMode;
+  /** Bí danh thiết bị để hiển thị ở thanh trạng thái phụ. */
   deviceAlias?: string;
+  /** Nút/hành động tùy chọn chèn vào cuối cụm điều khiển header. */
   topBarAction?: React.ReactNode;
+  /** Nội dung màn hình hiện tại. */
   children: React.ReactNode;
 }
 
@@ -60,11 +101,21 @@ export const AppShell: React.FC<AppShellProps> = ({
   topBarAction,
   children,
 }) => {
+  // =========================================================================
+  // PHẦN 1: CHUẨN BỊ DỮ LIỆU HIỂN THỊ (DỊCH, DANH SÁCH TAB, NHÃN TRẠNG THÁI)
+  // =========================================================================
+
+  // Bộ từ điển dịch theo locale hiện tại.
   const t = getTranslations(locale);
+  // Danh sách 5 điểm đến điều hướng đã được bản địa hóa.
   const destinations = getNavDestinations(locale);
+  // Xác định hồ sơ relay có phải môi trường local lab/dual hay không.
   const isLocalLab = relayProfile === "local-dual" || relayProfile === "local-lab";
+  // Kiểm tra nền tảng có hỗ trợ TCP trực tiếp native (Android) hay không.
   const androidDirectTcp = hasNativeDirectTcp();
 
+  // Chọn nhãn trạng thái bridge theo thứ tự ưu tiên:
+  // Android native TCP → đang kết nối → đã kết nối → mất kết nối.
   const bridgeLabel = androidDirectTcp
     ? t.common.bridgeAndroidDirect
     : bridgeHealthy === null
@@ -73,6 +124,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         ? t.common.bridgeLocal
         : t.common.bridgeDisconnected;
 
+  // Chọn màu chấm trạng thái tương ứng: xanh = OK, vàng = đang kết nối, đỏ = lỗi.
   const bridgeDotClass = androidDirectTcp
     ? "bg-[var(--cf-success)]"
     : bridgeHealthy === null
@@ -81,15 +133,22 @@ export const AppShell: React.FC<AppShellProps> = ({
         ? "bg-[var(--cf-success)]"
         : "bg-[var(--cf-danger)]";
 
+  // =========================================================================
+  // PHẦN 2: GIAO DIỆN (JSX)
+  // =========================================================================
+
   return (
     <div className="min-h-dvh bg-[var(--cf-bg)] text-[var(--cf-text)] antialiased">
+      {/* ===== Skip link cho trình đọc màn hình / bàn phím: nhảy thẳng tới nội dung ===== */}
       <a href="#main-content" className="cf-skip-link">
         {t.common.skipToMain}
       </a>
 
+      {/* ===== HEADER DÍNH TRÊN: logo + nav desktop + điều khiển + subbar trạng thái ===== */}
       {/* Sticky Header + Compact Status Subbar */}
       <header className="sticky top-0 z-40 border-b border-[var(--cf-border)] bg-[var(--cf-surface)]">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+          {/* ===== Logo CrocFlow: bấm vào sẽ chuyển về tab "send" ===== */}
           <a
             href="#send"
             onClick={(e) => {
@@ -142,6 +201,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </span>
           </a>
 
+          {/* ===== Điều hướng chính trên desktop (ẩn dưới breakpoint lg) ===== */}
           {/* Desktop Primary Nav */}
           <nav
             aria-label={t.common.mainNavAria}
@@ -169,6 +229,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             })}
           </nav>
 
+          {/* ===== Cụm nút tiện ích bên phải: đổi theme, đổi ngôn ngữ, slot tùy chọn ===== */}
           {/* Header Utility Controls */}
           <div className="flex shrink-0 items-center gap-2">
             {onToggleTheme && (
@@ -202,6 +263,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </div>
 
+        {/* ===== Thanh trạng thái phụ: chấm bridge + bí danh thiết bị + pill relay ===== */}
         {/* Compact Single-Line Status Subbar */}
         <div className="border-t border-[var(--cf-border)] bg-[var(--cf-surface-muted)]">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 overflow-x-auto px-4 py-1.5 text-xs sm:px-6">
@@ -246,6 +308,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
       </header>
 
+      {/* ===== Vùng nội dung chính: target của skip-link, chứa màn hình hiện tại ===== */}
       <main
         id="main-content"
         tabIndex={-1}
@@ -254,6 +317,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         {children}
       </main>
 
+      {/* ===== Thanh điều hướng đáy cho mobile/tablet (chỉ hiện dưới breakpoint lg) ===== */}
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label={t.common.mobileNavAria}

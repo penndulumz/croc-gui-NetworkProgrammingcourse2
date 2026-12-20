@@ -17,16 +17,33 @@
  * 3. Enforces RFC 1918 and cloud metadata blocklists.
  */
 
+// =============================================================================
+// server/bridge-allowlist.ts — Cổng bảo mật allowlist cho Bridge WebSocket
+// =============================================================================
+// Vai trò: biến cấu hình môi trường thành danh sách relay/cổng được phép, và
+// xác thực mọi yêu cầu tunnel từ client. Client không bao giờ được tự chỉ định
+// hostname thô; chỉ được chọn chỉ số relay (0..N) trong allowlist của server.
+// Luồng dữ liệu:
+//   process.env (CROC_RELAY_HOSTS, CROC_ALLOWED_PORTS, CROC_RELAY_PASSWORD)
+//     -> parseBridgeConfig() -> BridgeConfig
+//     -> resolveAllowedTarget(config, relayParam, portParam) -> host/port hợp lệ
+// =============================================================================
+
+/** Cấu hình allowlist của Bridge Server sau khi đã được kiểm duyệt. */
 export interface BridgeConfig {
   /** List of approved public or trusted relay hostnames */
+  /** Danh sách hostname relay công cộng/đáng tin cậy đã được lọc và chống trùng. */
   relayHosts: string[];
   /** Approved TCP ports for relay traffic (default: 9009-9017) */
+  /** Các cổng TCP hợp lệ cho lưu lượng relay (mặc định 9009-9017). */
   allowedPorts: string[];
   /** Public relay room authorization password */
+  /** Mật khẩu ủy quyền phòng của relay công cộng (mật khẩu giao thức công khai). */
   relayPassword: string;
 }
 
 /** Official public Croc relays maintained by the upstream Croc project */
+/** Bốn relay công cộng chính thức của dự án Croc, dùng làm allowlist mặc định. */
 export const DEFAULT_PUBLIC_RELAY_HOSTS = [
   "1.getcroc.com",
   "2.getcroc.com",
@@ -35,6 +52,7 @@ export const DEFAULT_PUBLIC_RELAY_HOSTS = [
 ];
 
 /** Standard port range allocated for Croc multiplexed communication */
+/** Dải cổng chuẩn (9009-9017) dành cho giao tiếp đa kênh (multiplex) của Croc. */
 export const DEFAULT_ALLOWED_PORTS = [
   "9009",
   "9010",
@@ -48,6 +66,7 @@ export const DEFAULT_ALLOWED_PORTS = [
 ];
 
 /** Official public Croc relay pool default passphrase (public protocol constant) */
+/** Mật khẩu mặc định của pool relay công cộng Croc (hằng số giao thức công khai). */
 export const PUBLIC_CROC_DEFAULT_PASS = "pass123";
 
 /**
@@ -60,10 +79,16 @@ export const PUBLIC_CROC_DEFAULT_PASS = "pass123";
  * - Link-Local / Cloud Metadata: 169.254.0.0/16 (AWS/GCP/Azure instance credentials)
  * - Carrier-Grade NAT (CGNAT): 100.64.0.0/10
  * - IPv6 Unique Local & Link-Local: fc00::/7, fe80::/10
+ *
+ * Hàm phòng thủ SSRF xuyên suốt: trả `true` nếu host là nội bộ/loopback/metadata.
+ * Được gọi cả khi nạp cấu hình lẫn khi resolve từng yêu cầu (phòng thủ nhiều lớp).
  */
 export function isPrivateOrLoopbackHost(rawHost: string): boolean {
+  // Bước 1: chuẩn hóa — cắt khoảng trắng, hạ chữ thường, bỏ dấu ngoặc [] của IPv6.
   const host = rawHost.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  // Host rỗng coi như không an toàn.
   if (!host) return true;
+  // Bước 2: chặn nhanh các tên đặc biệt (loopback, wildcard, tên nội bộ .local/.internal).
   if (
     host === "localhost" ||
     host === "::1" ||
@@ -73,6 +98,7 @@ export function isPrivateOrLoopbackHost(rawHost: string): boolean {
   ) {
     return true;
   }
+  // Bước 3: nếu là IPv4 dạng số chấm, kiểm tra từng dải mạng bị cấm.
   const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
   if (ipv4) {
     const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
@@ -87,15 +113,23 @@ export function isPrivateOrLoopbackHost(rawHost: string): boolean {
     // Carrier-Grade NAT (100.64.x.x - 100.127.x.x)
     if (a === 100 && b >= 64 && b <= 127) return true;
   }
+  // Bước 4: chặn IPv6 Unique Local (fc00::/7: fc.., fd..) và Link-Local (fe80::/10).
   if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) {
     return true;
   }
+  // Còn lại: coi là host công cộng công khai.
   return false;
 }
 
 /**
  * Validates and normalizes a candidate relay host string.
  * Rejects URI schemes, slashes, query strings, and non-alphanumeric characters.
+ *
+ * Bước làm sạch từng host thô (từ biến môi trường) trước khi đưa vào allowlist:
+ * - Từ chối chuỗi rỗng, có scheme `://`, hoặc chứa `/ ? #` và khoảng trắng.
+ * - Nếu có `:port` (không phải IPv6 trong ngoặc []) thì bỏ phần cổng.
+ * - Chỉ chấp nhận ký tự [a-zA-Z0-9.-] để tránh chèn ký tự đặc biệt.
+ * Trả về hostname sạch hoặc `null` nếu không hợp lệ.
  */
 export function sanitizeRelayHost(raw: string): string | null {
   const trimmed = raw.trim();
@@ -103,6 +137,7 @@ export function sanitizeRelayHost(raw: string): string | null {
     return null;
   }
   // Strip optional :port suffix for IPv4/domain
+  // Tách bỏ hậu tố :port với IPv4/domain; giữ nguyên IPv6 dạng [::1] rồi bỏ ngoặc.
   const hostOnly = trimmed.includes(":") && !trimmed.startsWith("[")
     ? trimmed.split(":")[0]
     : trimmed.replace(/^\[|\]$/g, "");
@@ -115,17 +150,27 @@ export function sanitizeRelayHost(raw: string): string | null {
 /**
  * Parses environment variables into a validated BridgeConfig.
  * Strips any invalid or private hostnames from `CROC_RELAY_HOSTS`.
+ *
+ * Thứ tự ưu tiên: biến môi trường -> nếu rỗng/sau khi lọc hết thì dùng mặc định.
+ * Đầu vào : env (mặc định process.env) với các khóa:
+ *   - CROC_RELAY_HOSTS     : danh sách host cách nhau bằng dấu phẩy
+ *   - CROC_ALLOWED_PORTS   : danh sách cổng cách nhau bằng dấu phẩy
+ *   - CROC_RELAY_PASSWORD  : mật khẩu relay công cộng
+ * Đầu ra  : BridgeConfig đã chuẩn hóa, không trùng lặp, an toàn SSRF.
  */
 export function parseBridgeConfig(
   env: Record<string, string | undefined> = process.env,
 ): BridgeConfig {
+  // Bước 1: tách host, làm sạch từng host, loại host riêng tư/loopback.
   const rawHosts = (env.CROC_RELAY_HOSTS || "")
     .split(",")
     .map((h) => sanitizeRelayHost(h))
     .filter((h): h is string => Boolean(h) && !isPrivateOrLoopbackHost(h!));
 
+  // Bước 2: khử trùng lặp; nếu không còn host nào thì quay về danh sách mặc định.
   const relayHosts = rawHosts.length > 0 ? Array.from(new Set(rawHosts)) : [...DEFAULT_PUBLIC_RELAY_HOSTS];
 
+  // Bước 3: tách cổng, chỉ giữ cổng số 1..65535 hợp lệ, khử trùng lặp, fallback mặc định.
   const rawPorts = (env.CROC_ALLOWED_PORTS || "")
     .split(",")
     .map((p) => p.trim())
@@ -133,11 +178,17 @@ export function parseBridgeConfig(
 
   const allowedPorts = rawPorts.length > 0 ? Array.from(new Set(rawPorts)) : [...DEFAULT_ALLOWED_PORTS];
 
+  // Bước 4: mật khẩu relay; rỗng thì dùng hằng số công khai "pass123".
   const relayPassword = (env.CROC_RELAY_PASSWORD || "").trim() || PUBLIC_CROC_DEFAULT_PASS;
 
   return { relayHosts, allowedPorts, relayPassword };
 }
 
+/**
+ * Kết quả phân giải mục tiêu tunnel:
+ * - ok=true : host/port an toàn để mở kết nối TCP, kèm chỉ số relay.
+ * - ok=false: mã HTTP cần trả (400 tham số sai, 403 bị cấm) và thông điệp lỗi.
+ */
 export type BridgeTargetResult =
   | { ok: true; host: string; port: number; relayIndex: number }
   | { ok: false; statusCode: 400 | 403; error: string };
@@ -145,12 +196,18 @@ export type BridgeTargetResult =
 /**
  * Resolves a client query (`?relay=0&port=9009`) against the server's allowlist.
  * Ensures the client cannot specify arbitrary hosts or ports outside the allowlist.
+ *
+ * Luồng kiểm tra (3 lớp):
+ *   1. Tham số relay phải là số nguyên không âm và nằm trong phạm vi relayHosts.
+ *   2. Cổng phải có mặt đúng trong allowedPorts (so sánh chuỗi).
+ *   3. Host đã chọn phải không thuộc dải riêng tư/loopback (kiểm tra lại phòng thủ).
  */
 export function resolveAllowedTarget(
   config: BridgeConfig,
   relayIndexParam: string | null | undefined,
   portParam: string | null | undefined,
 ): BridgeTargetResult {
+  // Bước 1: xác thực chỉ số relay (mặc định "0" nếu không truyền).
   const relayIdxStr = (relayIndexParam ?? "0").trim();
   if (!/^\d+$/.test(relayIdxStr)) {
     return { ok: false, statusCode: 400, error: "Tham số relay phải là số nguyên dương" };
@@ -164,6 +221,7 @@ export function resolveAllowedTarget(
     };
   }
 
+  // Bước 2: xác thực cổng phải nằm đúng trong danh sách cổng Croc cho phép.
   const portStr = (portParam ?? "9009").trim();
   if (!config.allowedPorts.includes(portStr)) {
     return {
@@ -173,6 +231,7 @@ export function resolveAllowedTarget(
     };
   }
 
+  // Bước 3: lấy host từ allowlist và kiểm tra lại lần nữa chống SSRF.
   const host = config.relayHosts[idx];
   if (isPrivateOrLoopbackHost(host)) {
     return {
@@ -182,5 +241,6 @@ export function resolveAllowedTarget(
     };
   }
 
+  // Hợp lệ: trả host/port đã kiểm duyệt cùng chỉ số relay ban đầu.
   return { ok: true, host, port: Number.parseInt(portStr, 10), relayIndex: idx };
 }

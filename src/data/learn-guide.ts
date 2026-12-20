@@ -1,11 +1,26 @@
+/**
+ * learn-guide.ts — Nội dung tĩnh (song ngữ Việt/Anh) cho mục "Tìm hiểu & Cài đặt".
+ *
+ * Mục đích:
+ * - Chứa toàn bộ văn bản giải thích giao thức (Relay/NAT, PAKE & AES, Dual-Relay & Resume,
+ *   Bridge an toàn & CLI) dưới dạng dữ liệu có kiểu (LearnGuideContent), tách khỏi component UI.
+ * - Mỗi ngôn ngữ có một bản nội dung riêng (VI_CONTENT / EN_CONTENT) cùng schema.
+ * - getLearnGuide(locale) chọn bản theo locale, mặc định tiếng Việt.
+ *
+ * Lưu ý: Nội dung chuỗi là dữ liệu hiển thị — không sửa trong file này khi không có yêu cầu
+ * thay đổi nội dung; chỉ cập nhật khi tài liệu/UI LearnGuide thực sự thay đổi.
+ */
+
 import type { Locale } from "../lib/i18n";
 
+/** Danh sách ID các phần lớn của trang hướng dẫn (dùng cho điều hướng/neo). */
 export type LearnSectionId =
   | "relay-nat"
   | "pake-crypto"
   | "dual-relay-resume"
   | "bridge-and-cli";
 
+/** Một nút trong sơ đồ luồng kết nối (ví dụ: máy gửi -> Bridge -> Relay -> máy nhận). */
 export interface LearnFlowNode {
   id: string;
   label: string;
@@ -13,6 +28,7 @@ export interface LearnFlowNode {
   role: "peer" | "bridge" | "relay";
 }
 
+/** Một bước trong stepper 4 bước bắt tay mật mã (phòng, PAKE, HKDF, khoá AES-GCM). */
 export interface HandshakeStep {
   step: number;
   id: "room" | "pake" | "hkdf" | "lockbox";
@@ -22,12 +38,14 @@ export interface HandshakeStep {
   packetSample: string;
 }
 
+/** Một dòng trong bảng so sánh Chế độ Chuẩn (Croc v11) và Chế độ Nâng cao (CrocFlow). */
 export interface ComparisonRow {
   feature: string;
   standard: string;
   enhanced: string;
 }
 
+/** Một mẫu chunk (0–7) cho phần mô phỏng Dual-Relay và Resume trong Learn Guide. */
 export interface CourierChunkSample {
   index: number;
   parity: "even" | "odd";
@@ -37,6 +55,7 @@ export interface CourierChunkSample {
   resumeStatus: "cached" | "downloaded";
 }
 
+/** Một đoạn lệnh mẫu để tương tác với croc CLI chính thức. */
 export interface CliSnippet {
   id: string;
   label: string;
@@ -44,6 +63,7 @@ export interface CliSnippet {
   note: string;
 }
 
+/** Một mục hướng dẫn cài đặt/chạy theo nền tảng (PWA, CLI, local server, Android, Desktop). */
 export interface PlatformGuideItem {
   id: "pwa" | "cli" | "local-server" | "android" | "desktop";
   title: string;
@@ -52,6 +72,7 @@ export interface PlatformGuideItem {
   command?: string;
 }
 
+/** Schema đầy đủ cho nội dung trang Learn Guide của một ngôn ngữ. */
 export interface LearnGuideContent {
   heroTitle: string;
   heroSubtitle: string;
@@ -125,6 +146,10 @@ export interface LearnGuideContent {
   };
 }
 
+// ============================================================================
+// NỘI DUNG TIẾNG VIỆT (mặc định) — bản dịch đầy đủ của LearnGuideContent.
+// Các khối: sections (4 phần), relayNat, pakeCrypto, dualRelayResume, bridgeAndCli.
+// ============================================================================
 const VI_CONTENT: LearnGuideContent = {
   heroTitle: "Tìm hiểu & Cài đặt CrocFlow",
   heroSubtitle:
@@ -429,6 +454,9 @@ const VI_CONTENT: LearnGuideContent = {
   },
 };
 
+// ============================================================================
+// NỘI DUNG TIẾNG ANH — cùng cấu trúc với VI_CONTENT, dùng khi locale = "en".
+// ============================================================================
 const EN_CONTENT: LearnGuideContent = {
   heroTitle: "Learn & Install CrocFlow",
   heroSubtitle:
@@ -733,11 +761,15 @@ const EN_CONTENT: LearnGuideContent = {
   },
 };
 
+// Bảng tra nội dung theo Locale (vi | en).
 const LEARN_GUIDES: Record<Locale, LearnGuideContent> = {
   vi: VI_CONTENT,
   en: EN_CONTENT,
 };
 
+/**
+ * Lấy nội dung Learn Guide theo locale; nếu locale không có trong bảng thì rơi về tiếng Việt.
+ */
 export function getLearnGuide(locale: Locale): LearnGuideContent {
   return LEARN_GUIDES[locale] ?? LEARN_GUIDES.vi;
 }

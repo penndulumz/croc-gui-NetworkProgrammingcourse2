@@ -2,10 +2,25 @@
  * Internationalization (i18n) Engine for CrocFlow.
  * Provides type-safe bilingual support (English and Vietnamese)
  * with reactive locale switching, persistence in localStorage, and fallback handling.
+ *
+ * Bản dịch tiếng Việt cho module i18n:
+ * - `Locale`: hai ngôn ngữ hỗ trợ ("vi" | "en").
+ * - `Translations`: hợp đồng kiểu (interface) mô tả toàn bộ khóa dịch theo từng nhóm màn hình;
+ *   mọi ngôn ngữ trong DICTIONARY đều phải cung cấp đủ các khóa này.
+ * - `DICTIONARY`: từ điển thực tế gồm hai bản vi/en.
+ * - `resolveInitialLocale` / `persistLocale` / `getTranslations`: các helper đọc, lưu và lấy bản dịch.
+ * Lưu ý: nội dung chuỗi dịch không được sửa trong file này; chỉ thêm chú thích ngoài chuỗi.
  */
 
+// Kiểu ngôn ngữ: tiếng Việt hoặc tiếng Anh.
 export type Locale = "vi" | "en";
 
+/**
+ * Hợp đồng kiểu cho toàn bộ chuỗi giao diện của ứng dụng, chia theo nhóm chức năng.
+ * Mỗi nhóm tương ứng một khu vực/màn hình (common, pwa, nav, send, receive, relays,
+ * history, inspector, docs, modeSelector, streamInspector, relayProfile).
+ * Các trường đều là string (một số nhóm lồng nhau như pakeSteps, busEvents, chunkTitles).
+ */
 export interface Translations {
   common: {
     appName: string;
@@ -474,7 +489,9 @@ export interface Translations {
 }
 
 export const DICTIONARY: Record<Locale, Translations> = {
+  // ===== BẢN TIẾNG VIỆT (vi) =====
   vi: {
+    // Nhóm: chuỗi dùng chung toàn ứng dụng (nút bấm, trạng thái, aria-label, theme, bridge...).
     common: {
       appName: "CrocFlow",
       tagline: "Truyền tệp mã hóa đầu-cuối",
@@ -529,6 +546,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       stalled: "Tạm nghẽn",
       clipboardError: "Trình duyệt không cho phép sao chép tự động — hãy bôi đen và copy thủ công.",
     },
+    // Nhóm: hướng dẫn cài đặt PWA (hộp thoại iOS/Android/Desktop, trạng thái offline).
     pwa: {
       installedStatus: "Đã cài đặt ứng dụng",
       installAria: "Cài đặt ứng dụng CrocFlow",
@@ -557,6 +575,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       understoodBtn: "Đã hiểu",
       offlineBanner: "Đang ngoại tuyến — Tài liệu, Lịch sử và Resume Cache vẫn sẵn sàng.",
     },
+    // Nhóm: thanh điều hướng (tên tab, mô tả ngắn, aria cho bảng soi giao thức).
     nav: {
       send: "Gửi tệp & thư mục",
       sendShort: "Gửi",
@@ -578,6 +597,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       showInspector: "Soi giao thức",
       mobileInspectorToggle: "Bảng soi giao thức (PAKE · Chunk · Tốc độ)",
     },
+    // Nhóm: màn hình Gửi (chọn tệp/thư mục/văn bản, tùy chọn relay, QR, lỗi & trạng thái).
     send: {
       title: "Gửi tệp & dữ liệu",
       subtitle: "Mã hóa đầu-cuối PAKE · Dùng chung được với croc CLI · Gửi song song 2 relay",
@@ -651,6 +671,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       doneCount: "hoàn tất",
       moreFilesSuffix: "tệp",
     },
+    // Nhóm: màn hình Nhận (nhập codephrase, quét QR, xác nhận offer, resume cache, lưu tệp).
     receive: {
       title: "Nhận tệp & Dữ liệu",
       subtitle: "Nhập mã bí mật từ người gửi để kết nối và nhận tệp.",
@@ -710,6 +731,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       enhancedFilesPrefix: "Đã nhận & kiểm tra SHA-256",
       skippedChunksSuffix: "chunk bỏ qua từ Resume Cache.",
     },
+    // Nhóm: quản lý Relay & Mạng (hồ sơ relay, đo RTT, Bridge Server, relay tự dựng).
     relays: {
       title: "Quản lý Relay & Mạng",
       subtitle: "Kiểm tra tình trạng mạng, đo Ping RTT thực tế và xem lưu lượng các Relay Node",
@@ -940,7 +962,9 @@ export const DICTIONARY: Record<Locale, Translations> = {
       standardLocalNoticeBody: "Chế độ Nâng cao chạy trực tiếp trên /ws-dual trong mạng LAN/offline; còn Chuẩn Croc v11 vẫn cần nối TCP tới cổng relay công cộng.",
     },
   },
+  // ===== BẢN TIẾNG ANH (en) =====
   en: {
+    // Nhóm: chuỗi dùng chung toàn ứng dụng (bản tiếng Anh).
     common: {
       appName: "CrocFlow",
       tagline: "End-to-end encrypted file transfer",
@@ -995,6 +1019,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       stalled: "Stalled",
       clipboardError: "Clipboard permission denied — please select and copy manually.",
     },
+    // Nhóm: hướng dẫn cài đặt PWA (hộp thoại iOS/Android/Desktop, trạng thái offline).
     pwa: {
       installedStatus: "App installed",
       installAria: "Install CrocFlow app",
@@ -1023,6 +1048,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       understoodBtn: "Got it",
       offlineBanner: "Offline — Learn guide, History, and Resume Cache remain available.",
     },
+    // Nhóm: thanh điều hướng (tên tab, mô tả ngắn, aria cho bảng soi giao thức).
     nav: {
       send: "Send Files & Folders",
       sendShort: "Send",
@@ -1044,6 +1070,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       showInspector: "Inspect Protocol",
       mobileInspectorToggle: "Live Protocol Inspector (PAKE · Chunks · Speed)",
     },
+    // Nhóm: màn hình Gửi (chọn tệp/thư mục/văn bản, tùy chọn relay, QR, lỗi & trạng thái).
     send: {
       title: "Send Files & Text",
       subtitle: "End-to-end PAKE encryption · Works with croc CLI · Optional dual-relay",
@@ -1117,6 +1144,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       doneCount: "done",
       moreFilesSuffix: "files",
     },
+    // Nhóm: màn hình Nhận (nhập codephrase, quét QR, xác nhận offer, resume cache, lưu tệp).
     receive: {
       title: "Receive Files & Text",
       subtitle: "Enter the sender's codephrase to connect and download.",
@@ -1176,6 +1204,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       enhancedFilesPrefix: "Received & SHA-256-verified",
       skippedChunksSuffix: "chunks skipped from Resume Cache.",
     },
+    // Nhóm: quản lý Relay & Mạng (hồ sơ relay, đo RTT, Bridge Server, relay tự dựng).
     relays: {
       title: "Relays & Network",
       subtitle: "Check connection health, measure RTT latency, and monitor relay traffic",
@@ -1408,6 +1437,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
   },
 };
 
+// Khóa localStorage lưu ngôn ngữ người dùng đã chọn.
 const STORAGE_KEY = "crocflow-locale";
 
 /**
@@ -1415,9 +1445,17 @@ const STORAGE_KEY = "crocflow-locale";
  * 1. Checks localStorage for a previously saved preference ('vi' or 'en').
  * 2. If absent, checks browser languages (navigator.languages / navigator.language).
  * 3. Defaults to 'vi' for Vietnamese or 'en' for English.
+ *
+ * Xác định ngôn ngữ ban đầu khi khởi động:
+ * - Ưu tiên giá trị hợp lệ đã lưu trong storage.
+ * - Nếu trình duyệt dùng tiếng Việt (navigator.language bắt đầu bằng "vi") → "vi".
+ * - Mặc định cuối cùng là "vi".
+ * @param storage - Nơi lưu trữ (thường là localStorage), có thể null.
+ * @returns Mã ngôn ngữ "vi" hoặc "en".
  */
 export function resolveInitialLocale(storage: Storage | null = null): Locale {
   try {
+    // Bước 1: Đọc lựa chọn đã lưu và chỉ chấp nhận "vi"/"en".
     const saved = storage?.getItem(STORAGE_KEY);
     if (saved === "vi" || saved === "en") {
       return saved;
@@ -1426,6 +1464,7 @@ export function resolveInitialLocale(storage: Storage | null = null): Locale {
     // Ignore storage errors
   }
 
+  // Bước 2: Chưa có lựa chọn đã lưu → dò ngôn ngữ trình duyệt.
   if (typeof navigator !== "undefined") {
     const lang = (navigator.language || "").toLowerCase();
     if (lang.startsWith("vi")) {
@@ -1433,11 +1472,15 @@ export function resolveInitialLocale(storage: Storage | null = null): Locale {
     }
   }
 
+  // Bước 3: Mặc định tiếng Việt.
   return "vi";
 }
 
 /**
  * Persists user locale choice to localStorage.
+ * Lưu lựa chọn ngôn ngữ vào storage; bỏ qua lỗi ghi (hết quota/bị chặn).
+ * @param locale - Ngôn ngữ cần lưu.
+ * @param storage - Nơi lưu trữ, có thể null.
  */
 export function persistLocale(locale: Locale, storage: Storage | null = null): void {
   try {
@@ -1449,6 +1492,9 @@ export function persistLocale(locale: Locale, storage: Storage | null = null): v
 
 /**
  * Returns translations for the given locale.
+ * Trả về từ điển của ngôn ngữ được yêu cầu; nếu không hợp lệ thì fallback về tiếng Việt.
+ * @param locale - Mã ngôn ngữ.
+ * @returns Bộ chuỗi dịch hoàn chỉnh.
  */
 export function getTranslations(locale: Locale): Translations {
   return DICTIONARY[locale] ?? DICTIONARY.vi;

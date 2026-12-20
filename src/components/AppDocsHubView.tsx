@@ -1,3 +1,21 @@
+/**
+ * AppDocsHubView.tsx
+ * ---------------------------------------------------------------------------
+ * Màn hình "Tài liệu & Hướng dẫn" (Learn & Install Hub) của CrocFlow.
+ *
+ * Vai trò chính:
+ * - Hiển thị nội dung giải thích song ngữ Việt/Anh về kiến trúc CrocFlow:
+ *   1) Relay/NAT (vì sao cần relay, cách chia codephrase thành phòng).
+ *   2) Bắt tay bí mật PAKE P-256 + HKDF + mã hóa AES-256-GCM.
+ *   3) Dual-Relay failover + IndexedDB resume + phòng thí nghiệm /ws-dual.
+ *   4) Quy tắc SSRF của Bridge, mã nhóm xoay vòng theo tháng, CLI và cài đặt.
+ * - Cung cấp các mô hình tương tác: xem trước mã phòng từ codephrase,
+ *   stepper 4 bước bắt tay, sơ đồ 8 chunk, và 2 bài thử loopback.
+ * - Không thay đổi dữ liệu ứng dụng thật; các bài thử chỉ chạy trong sandbox
+ *   loopback để minh họa luồng mạng.
+ *
+ * Quy ước comment: chỉ tài liệu hóa, không sửa mã thực thi.
+ */
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -41,21 +59,38 @@ import {
   type EnhancedSendResult,
 } from "../protocol/enhanced/enhanced-client";
 
+/**
+ * Props của AppDocsHubView.
+ * Hiện tại component chủ yếu dùng `locale`; các prop còn lại được giữ để
+ * tương thích với hợp đồng props từ App và có thể dùng cho phần mở rộng sau.
+ */
 export interface AppDocsHubViewProps {
+  /** Lịch sử truyền tệp (tùy chọn) — không bắt buộc cho màn hình tài liệu. */
   history?: TransferHistoryEntry[];
+  /** Bí danh thiết bị (tùy chọn) — không bắt buộc cho màn hình tài liệu. */
   deviceAlias?: string;
+  /** Callback báo lịch sử đã cập nhật (tùy chọn). */
   onHistoryUpdated?: () => void;
+  /** Ngôn ngữ hiển thị: "vi" hoặc "en". Mặc định là "vi". */
   locale?: Locale;
 }
 
+/** Chế độ hiển thị của sơ đồ 8 chunk (Courier visual): bình thường, failover, resume. */
 type CourierVisualMode = "normal" | "failover" | "resume";
 
+/** Danh sách codephrase mẫu để người dùng bấm thử ở phần chia phòng. */
 const SAMPLE_CODEPHRASES = [
   "apple-river-cloud",
   "mango-solar-bridge",
   "tiger-piano-forest",
 ];
 
+/**
+ * Định dạng thời gian còn lại (ETA) theo ngôn ngữ hiện tại.
+ * - Nếu đang bị treo: trả về nhãn "stalledLabel".
+ * - Nếu chưa có ETA hợp lệ: trả về chuỗi "Đang tính..." / "Estimating...".
+ * - Ngược lại: dùng helper formatEta của lib/metrics.
+ */
 function formatLocalizedEta(
   etaSeconds: number | null,
   isStalled: boolean,
@@ -76,15 +111,28 @@ function formatLocalizedEta(
  * visual models and an isolated /ws-dual loopback lab.
  */
 export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
+  // =========================================================================
+  // PHẦN 1: KHỞI TẠO DỮ LIỆU DỊCH, HƯỚNG DẪN VÀ TRẠNG THÁI UI
+  // =========================================================================
+
+  // Lấy bộ từ điển dịch theo locale hiện tại.
   const t = getTranslations(locale);
+  // Lấy nội dung hướng dẫn học theo locale (tiêu đề, ví dụ, bước bắt tay...).
   const guide = getLearnGuide(locale);
+  // Cờ tiện ích để chọn chuỗi tiếng Việt/Anh trong một số chỗ nội tuyến.
   const isVi = locale === "vi";
+  // Trạng thái PWA: biết ứng dụng đã được cài hay chưa để ẩn thẻ cài PWA.
   const { isInstalled } = usePWAInstall();
 
+  // Tab nội dung đang mở (mặc định là phần Relay/NAT).
   const [activeSection, setActiveSection] = useState<LearnSectionId>("relay-nat");
 
-  // Interactive Room Split preview state (Tab 1)
+  // -------------------------------------------------------------------------
+  // State cho Tab 1: Xem trước cách chia phòng từ codephrase
+  // -------------------------------------------------------------------------
+  // Mã codephrase mẫu đang nhập/chọn.
   const [sampleCode, setSampleCode] = useState(SAMPLE_CODEPHRASES[0]);
+  // Kết quả suy ra phòng chuẩn và phòng nâng cao; null khi mã quá ngắn/lỗi.
   const [roomPreview, setRoomPreview] = useState<{
     standardRoom: string;
     standardPassphrase: string;
@@ -92,47 +140,78 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
     enhancedRoom: string;
   } | null>(null);
 
-  // Interactive 4-Step Handshake Stepper state (Tab 2)
+  // -------------------------------------------------------------------------
+  // State cho Tab 2: Stepper 4 bước bắt tay PAKE
+  // -------------------------------------------------------------------------
+  // Chỉ số bước bắt tay đang chọn (0..3).
   const [activeStepIdx, setActiveStepIdx] = useState(0);
 
-  // Visual 8-Chunk Courier diagram mode (Tab 3)
+  // -------------------------------------------------------------------------
+  // State cho Tab 3: Sơ đồ 8 chunk và bộ sao chép lệnh CLI
+  // -------------------------------------------------------------------------
+  // Chế độ mô phỏng của sơ đồ 8 chunk.
   const [courierMode, setCourierMode] = useState<CourierVisualMode>("normal");
-
-  // Copy helper state (Tab 4)
+  // ID của mục vừa sao chép (để hiện nhãn "Đã sao chép" tạm thời).
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  // Lỗi clipboard gần nhất (nếu trình duyệt chặn quyền ghi clipboard).
   const [clipboardErr, setClipboardErr] = useState<string | null>(null);
 
-  // Isolated Loopback WebSocket Lab state (Tab 3)
+  // -------------------------------------------------------------------------
+  // State cho phòng thí nghiệm loopback /ws-dual (Tab 3)
+  // -------------------------------------------------------------------------
+  // Bài thử đang chạy: "demo1" (failover), "demo2" (resume) hoặc null.
   const [runningDemo, setRunningDemo] = useState<"demo1" | "demo2" | null>(null);
+  // Dòng trạng thái hiện tại do bài thử báo về.
   const [statusText, setStatusText] = useState("");
+  // Thông báo lỗi (nếu có) của bài thử.
   const [errorText, setErrorText] = useState<string | null>(null);
+  // Thông báo thành công sau khi bài thử hoàn tất.
   const [successText, setSuccessText] = useState<string | null>(null);
+  // Tiến độ chi tiết (byte, chunk, lane...) của bài thử.
   const [progress, setProgress] = useState<EnhancedProgress | null>(null);
+  // Đánh dấu đã mô phỏng ngắt kênh Alpha trong bài thử 1 hay chưa.
   const [alphaSevered, setAlphaSevered] = useState(false);
+  // Kết quả bài thử 1 (failover).
   const [demo1Result, setDemo1Result] = useState<EnhancedSendResult | null>(null);
+  // Kết quả bài thử 2 (resume): số chunk lưu cache, kết quả giai đoạn 2, tệp mới.
   const [demo2Result, setDemo2Result] = useState<{
     stage1CachedChunks: number;
     stage2Result: EnhancedSendResult;
     newFileDetected: string;
   } | null>(null);
 
+  // Bộ theo dõi tốc độ/ETA dạng cửa sổ trượt cho bài thử đang chạy.
   const metricsTrackerRef = useRef<RollingMetricsTracker | null>(null);
+  // Handle điều khiển bài thử (ngắt Alpha / hủy) do enhanced-client trả về.
   const enhancedHandleRef = useRef<EnhancedControlHandle | null>(null);
+  // Metrics đã tính (tốc độ, ETA, cờ stalled), tự cập nhật khi runningDemo bật.
   const [metrics, setMetrics] = useRollingMetrics(metricsTrackerRef, Boolean(runningDemo));
 
+  // =========================================================================
+  // PHẦN 2: EFFECT & CÁC HÀM XỬ LÝ SỰ KIỆN
+  // =========================================================================
+
+  /**
+   * Effect: mỗi khi `sampleCode` đổi, tính lại room chuẩn (SHA-256),
+   * vị trí relay và room ID nâng cao. Cờ `cancelled` tránh cập nhật state
+   * sau khi component unmount hoặc khi mã thay đổi liên tục.
+   */
   useEffect(() => {
     let cancelled = false;
     const trimmed = sampleCode.trim();
+    // Bước 1: Kiểm tra độ dài tối thiểu; nếu quá ngắn thì xóa kết quả xem trước.
     if (trimmed.length < 6) {
       setRoomPreview(null);
       return;
     }
+    // Bước 2: Gọi song song 3 phép suy dẫn từ codephrase.
     void Promise.all([
       codeComponents(trimmed),
       relayIndex(trimmed, 4),
       deriveEnhancedRoom(trimmed),
     ])
       .then(([std, idx, enhRoom]) => {
+        // Bước 3: Nếu còn hiệu lực, lưu kết quả vào state để hiển thị.
         if (cancelled) return;
         setRoomPreview({
           standardRoom: std.room,
@@ -142,6 +221,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
         });
       })
       .catch(() => {
+        // Bước 4: Lỗi bất kỳ → xóa xem trước thay vì hiển thị dữ liệu sai.
         if (!cancelled) setRoomPreview(null);
       });
     return () => {
@@ -149,18 +229,33 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
     };
   }, [sampleCode]);
 
+  /**
+   * Sao chép một chuỗi vào clipboard và hiển thị phản hồi "Đã sao chép"
+   * trong ~1.8 giây cho đúng mục `id`. Nếu trình duyệt từ chối, báo lỗi.
+   */
   const handleCopy = async (id: string, text: string) => {
+    // Bước 1: Xóa lỗi cũ trước khi thử lại.
     setClipboardErr(null);
     try {
+      // Bước 2: Ghi văn bản vào clipboard và đánh dấu mục đã sao chép.
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
+      // Bước 3: Tự động bỏ đánh dấu sau 1800ms nếu vẫn là cùng mục.
       setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
     } catch {
+      // Bước 4: Ghi nhận lỗi clipboard để hiện cảnh báo cho người dùng.
       setClipboardErr(t.common.clipboardError);
     }
   };
 
+  /**
+   * Chạy Bài thử 1: Dual-Relay & Failover qua loopback /ws-dual.
+   * - Reset toàn bộ trạng thái kết quả cũ.
+   * - Tạo tracker metrics mới và bật runningDemo="demo1".
+   * - Nhận tiến độ/handle từ enhanced-client; lưu kết quả hoặc lỗi.
+   */
   const handleRunDualRelayDemo = async () => {
+    // Bước 1: Dọn sạch lỗi/thành công/kết quả và bộ đo cũ.
     setErrorText(null);
     setSuccessText(null);
     setProgress(null);
@@ -169,6 +264,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
     setAlphaSevered(false);
     metricsTrackerRef.current = new RollingMetricsTracker();
     setMetrics({ speedBps: 0, etaSeconds: null, isStalled: false });
+    // Bước 2: Đánh dấu bài thử 1 đang chạy và đặt trạng thái mở kênh.
     setRunningDemo("demo1");
     setStatusText(
       isVi
@@ -177,6 +273,8 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
     );
 
     try {
+      // Bước 3: Gọi API thử nghiệm loopback; đăng ký callback trạng thái,
+      // tiến độ và handle điều khiển (dùng để ngắt Alpha/hủy giữa chừng).
       const res = await runLoopbackDualRelayFailoverDemo({
         codephrase: "4281-dual-relay-lab",
         onStatus: setStatusText,
@@ -191,6 +289,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
         },
       });
 
+      // Bước 4: Lưu kết quả và hiển thị thông báo thành công theo ngôn ngữ.
       setDemo1Result(res);
       setSuccessText(
         isVi
@@ -198,18 +297,27 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
           : `Failover lab finished: Alpha delivered ${res.alphaDelivered} even chunks, Beta delivered ${res.betaDelivered} chunks (${res.failoverRerouted} rerouted). All SHA-256 checks passed.`,
       );
     } catch (err) {
+      // Bước 5: Bỏ qua AbortError (do người dùng chủ động hủy); lỗi khác thì báo.
       if (!(err instanceof DOMException && err.name === "AbortError")) {
         setErrorText(err instanceof Error ? err.message : String(err));
       }
     } finally {
+      // Bước 6: Luôn kết thúc trạng thái chạy và xóa handle điều khiển.
       setRunningDemo(null);
       enhancedHandleRef.current = null;
     }
   };
 
+  /**
+   * Mô phỏng việc ngắt kênh Relay Alpha khi bài thử 1 đang chạy.
+   * Yêu cầu handle điều khiển đã sẵn sàng; sau đó cập nhật UI để cho thấy
+   * các chunk chẵn còn lại sẽ được chuyển hướng sang Beta.
+   */
   const handleSimulateAlphaDisconnect = () => {
     if (enhancedHandleRef.current) {
+      // Bước 1: Gọi lệnh ngắt Alpha trên handle hiện tại.
       enhancedHandleRef.current.simulateAlphaDisconnect();
+      // Bước 2: Đánh dấu đã ngắt và cập nhật dòng trạng thái.
       setAlphaSevered(true);
       setStatusText(
         isVi
@@ -219,13 +327,22 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
     }
   };
 
+  /** Hủy bài thử đang chạy (nếu có) và đặt lại trạng thái UI về trạng thái dừng. */
   const handleCancelDemo = () => {
+    // Bước 1: Yêu cầu enhanced-client hủy tác vụ hiện tại.
     enhancedHandleRef.current?.cancel();
+    // Bước 2: Xóa cờ đang chạy và báo người dùng bài thử đã dừng.
     setRunningDemo(null);
     setStatusText(isVi ? "Đã dừng bài thử." : "Lab run stopped.");
   };
 
+  /**
+   * Chạy Bài thử 2: Folder Manifest & IndexedDB Resume.
+   * - Giai đoạn 1: lưu 6 chunk đầu vào IndexedDB rồi ngắt kết nối.
+   * - Giai đoạn 2: tải tiếp phần thiếu, phát hiện tệp mới, kiểm SHA-256.
+   */
   const handleRunResumeDemo = async () => {
+    // Bước 1: Dọn sạch trạng thái cũ và khởi tạo bộ đo metrics mới.
     setErrorText(null);
     setSuccessText(null);
     setProgress(null);
@@ -233,6 +350,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
     setDemo2Result(null);
     metricsTrackerRef.current = new RollingMetricsTracker();
     setMetrics({ speedBps: 0, etaSeconds: null, isStalled: false });
+    // Bước 2: Đánh dấu bài thử 2 đang chạy và báo trạng thái giai đoạn 1.
     setRunningDemo("demo2");
     setStatusText(
       isVi
@@ -241,6 +359,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
     );
 
     try {
+      // Bước 3: Chạy demo resume loopback, cập nhật tiến độ và metrics.
       const res = await runLoopbackFolderResumeDemo({
         codephrase: "4281-folder-resume-lab",
         onStatus: setStatusText,
@@ -252,6 +371,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
         },
       });
 
+      // Bước 4: Lưu gọn kết quả demo 2 và hiển thị thông báo thành công.
       setDemo2Result({
         stage1CachedChunks: res.stage1CachedChunks,
         stage2Result: res.stage2Result,
@@ -263,21 +383,30 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
           : `Resume lab finished: skipped ${res.stage2Result.resumedChunks} cached chunks from IndexedDB, detected new file "${res.newFileDetected}", verified with SHA-256.`,
       );
     } catch (err) {
+      // Bước 5: Bỏ qua AbortError; các lỗi khác được hiển thị cho người dùng.
       if (!(err instanceof DOMException && err.name === "AbortError")) {
         setErrorText(err instanceof Error ? err.message : String(err));
       }
     } finally {
+      // Bước 6: Kết thúc trạng thái chạy.
       setRunningDemo(null);
     }
   };
 
+  // =========================================================================
+  // PHẦN 3: CÁC GIÁ TRỊ SUY DẪN TỪ STATE
+  // =========================================================================
+
+  // Phần trăm tiến độ (0..100) dựa trên số byte đã truyền và tổng byte.
   const progressPercent =
     progress && progress.totalBytes > 0
       ? Math.min(100, Math.round((progress.bytesTransferred / progress.totalBytes) * 100))
       : 0;
 
+  // Bước bắt tay đang hiển thị; fallback về bước đầu nếu chỉ số không hợp lệ.
   const currentStep = guide.pakeCrypto.steps[activeStepIdx] ?? guide.pakeCrypto.steps[0];
 
+  // Bảng ánh xạ ID tab nội dung → icon lucide tương ứng.
   const sectionIcons: Record<LearnSectionId, typeof Network> = {
     "relay-nat": Network,
     "pake-crypto": KeyRound,
@@ -285,6 +414,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
     "bridge-and-cli": ShieldCheck,
   };
 
+  // Bảng ánh xạ ID nền tảng → icon tương ứng trong mục cài đặt.
   const platformIcons = {
     pwa: BookOpen,
     "local-server": Server,
@@ -293,8 +423,13 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
     cli: Terminal,
   } as const;
 
+  // =========================================================================
+  // PHẦN 4: GIAO DIỆN (JSX)
+  // =========================================================================
+
   return (
     <div className="space-y-6">
+      {/* ===== Phần đầu trang: tiêu đề tài liệu và mô tả ===== */}
       {/* Page Header */}
       <header>
         <FlowWaveSurface
@@ -313,6 +448,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
         </FlowWaveSurface>
       </header>
 
+      {/* ===== Thanh chuyển tab giữa 4 chủ đề tài liệu ===== */}
       {/* Section Navigation Tabs */}
       <div
         role="tablist"
@@ -342,6 +478,11 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
         })}
       </div>
 
+      {/* =========================================================================
+          TAB 1: VÌ SAO CẦN RELAY? (NAT & PHÉP SO SÁNH BƯU ĐIỆN)
+          Gồm: đoạn giải thích, sơ đồ 4 nút (Máy gửi → Relay → Bridge → Máy nhận)
+          và bảng xem trước cách chia phòng từ codephrase.
+          ========================================================================= */}
       {/* SECTION 1: WHY A RELAY? (NAT & POST OFFICE ANALOGY) */}
       {activeSection === "relay-nat" && (
         <div className="space-y-5" role="tabpanel">
@@ -361,6 +502,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
               </p>
             </div>
 
+            {/* ===== Sơ đồ luồng 4 nút: giải thích đường đi gói tin ===== */}
             {/* 4-Node Flow Diagram */}
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-[var(--cf-text)]">
@@ -403,6 +545,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
             </div>
           </section>
 
+          {/* ===== Mô hình tương tác: nhập/chọn codephrase để xem phòng suy dẫn ===== */}
           {/* Interactive Codephrase Split Preview */}
           <section className="cf-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -526,6 +669,11 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
         </div>
       )}
 
+      {/* =========================================================================
+          TAB 2: BẮT TAY BÍ MẬT (PAKE P-256 + HKDF + AES-256-GCM)
+          Gồm: stepper 4 bước tương tác (xem máy gửi/relay/máy nhận thấy gì)
+          và bảng so sánh Croc chuẩn với CrocFlow nâng cao.
+          ========================================================================= */}
       {/* SECTION 2: SECRET HANDSHAKE (PAKE P-256 + HKDF + AES-256-GCM) */}
       {activeSection === "pake-crypto" && (
         <div className="space-y-5" role="tabpanel">
@@ -542,6 +690,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
               </p>
             </div>
 
+            {/* ===== Stepper tương tác 4 bước bắt tay PAKE → HKDF → khóa AES ===== */}
             {/* Interactive 4-Step Handshake Stepper */}
             <div className="space-y-3 pt-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -691,7 +840,8 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
             </div>
           </section>
 
-          {/* Standard vs Enhanced Comparison Table */}
+              {/* ===== Bảng so sánh Croc chuẩn và CrocFlow nâng cao ===== */}
+              {/* Standard vs Enhanced Comparison Table */}
           <section className="cf-card p-5 sm:p-6 space-y-4">
             <h3 className="font-display text-base font-semibold text-[var(--cf-text)]">
               {guide.pakeCrypto.compareTitle}
@@ -732,6 +882,11 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
         </div>
       )}
 
+      {/* =========================================================================
+          TAB 3: HAI NGƯỜI ĐƯA THƯ, FAILOVER & INDEXEDDB RESUME + PHÒNG THÍ NGHIỆM
+          Gồm: sơ đồ 8 chunk theo 3 chế độ (normal/failover/resume), sau đó là
+          2 bài thử loopback /ws-dual chạy thật trong sandbox trình duyệt.
+          ========================================================================= */}
       {/* SECTION 3: TWO COURIERS, FAILOVER & INDEXEDDB BOOKMARKS + LIVE LAB */}
       {activeSection === "dual-relay-resume" && (
         <div className="space-y-5" role="tabpanel">
@@ -753,6 +908,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
               </ul>
             </div>
 
+            {/* ===== Sơ đồ 8 chunk tương tác: đổi chế độ normal/failover/resume ===== */}
             {/* Interactive 8-Chunk Visual Model */}
             <div className="space-y-3 pt-1">
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -850,6 +1006,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
             </div>
           </section>
 
+          {/* ===== Phòng thí nghiệm loopback /ws-dual: chạy demo thật trong sandbox ===== */}
           {/* Isolated Live WebSocket Lab (/ws-dual) */}
           <section className="cf-card p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--cf-border)] pb-4">
@@ -874,6 +1031,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
             </div>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {/* ===== Bài thử 1: chia chunk chẵn/lẻ cho Alpha/Beta và mô phỏng ngắt Alpha ===== */}
               {/* Lab 1: Dual-Relay & Failover */}
               <div className="flex flex-col justify-between rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4 space-y-4">
                 <div className="space-y-3">
@@ -1008,6 +1166,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
                 </div>
               </div>
 
+              {/* ===== Bài thử 2: lưu cache IndexedDB rồi tải tiếp phần còn thiếu ===== */}
               {/* Lab 2: Folder Manifest & IndexedDB Resume */}
               <div className="flex flex-col justify-between rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4 space-y-4">
                 <div className="space-y-3">
@@ -1134,10 +1293,16 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
         </div>
       )}
 
+      {/* =========================================================================
+          TAB 4: AN TOÀN BRIDGE (SSRF), MÃ NHÓM THEO THÁNG, CLI & CÀI ĐẶT
+          Gồm: 2 thẻ thông tin Bridge/Mã nhóm, danh sách lệnh CLI có nút sao chép,
+          và các thẻ nền tảng (PWA, local server, Android, desktop, CLI).
+          ========================================================================= */}
       {/* SECTION 4: BRIDGE SAFETY, MONTHLY TEAM CODES, CLI INTEROP & INSTALL */}
       {activeSection === "bridge-and-cli" && (
         <div className="space-y-5" role="tabpanel">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {/* ===== Thẻ quy tắc SSRF của Bridge: nêu rõ đích nào được phép/chặn ===== */}
             {/* Bridge SSRF Allowlist Card */}
             <section className="cf-card p-5 space-y-3">
               <div className="flex items-center gap-2.5">
@@ -1158,6 +1323,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
               </div>
             </section>
 
+            {/* ===== Thẻ mã nhóm xoay vòng theo tháng: giải thích công thức ===== */}
             {/* Monthly Rotating Group Passphrase Card */}
             <section className="cf-card p-5 space-y-3">
               <div className="flex items-center gap-2.5">
@@ -1175,6 +1341,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
             </section>
           </div>
 
+          {/* ===== Danh sách lệnh CLI tương thích Croc, mỗi lệnh có nút sao chép ===== */}
           {/* CLI Interop Snippets */}
           <section className="cf-card p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2.5">
@@ -1232,6 +1399,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
             </div>
           </section>
 
+          {/* ===== Các nền tảng cài đặt: PWA (ẩn nếu đã cài), local server, Android, desktop, CLI ===== */}
           {/* Platforms & Install */}
           <section className="space-y-3">
             <h2 className="font-display text-base font-semibold text-[var(--cf-text)]">

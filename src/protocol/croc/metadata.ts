@@ -1,3 +1,29 @@
+/**
+ * ============================================================================
+ * metadata.ts — Chuẩn hóa & kiểm tra an toàn đường dẫn/độ dài metadata
+ * ============================================================================
+ * Mục đích:
+ *   Khi nhận `fileinfo` từ sender (đối tượng SenderInfoWire) hoặc khi chuẩn
+ *   bị tên file gửi đi, ta KHÔNG được tin dữ liệu từ peer. Module này:
+ *   1. Chuẩn hóa & kiểm tra path-safety (ngăn path traversal, tên thiết bị
+ *      Windows, Alternate Data Stream NTFS, ký tự điều khiển, UNC/ổ đĩa tuyệt
+ *      đối, byte NUL, alias 8.3...).
+ *   2. Vì file system đích có thể không phân biệt hoa/thường (Windows/macOS)
+ *      hoặc chuẩn hóa Unicode (NFC/NFD), ta dùng khóa va chạm (collisionKey)
+ *      dựa trên foldCase + Unicode để phát hiện trùng lặp.
+ *   3. Kiểm tra tính hợp lệ của bundle (small-file-bundles-v1) và giới hạn
+ *      kích thước truyền văn bản (1 MiB).
+ *   4. Trả về cấu trúc TransferOffer an toàn cho tầng nhận (receiveFiles).
+ *
+ * Lý do bảo mật:
+ *   - Sender độc hại có thể gửi tên như "../../etc/passwd", "C:\\file",
+ *     "a.txt:stream", "NUL", "file." để ghi đè hoặc treo tiến trình trên
+ *     máy recipient. Mọi đoạn đường dẫn đều bị kiểm tra nghiêm ngặt ở đây
+ *     trước khi chạm tới storage destination.
+ *   - Tên file Unicode được kiểm tra theo từng code point và chuẩn hóa NFC để
+ *     đảm bảo so sánh va chạm ổn định trên mọi nền tảng.
+ */
+
 import { BUNDLE_FEATURE, validateBundleLimits } from "./bundle";
 import { base64ToBytes } from "./bytes";
 import type {
@@ -10,7 +36,18 @@ import { maxTextTransferBytes } from "./types";
 import { foldCase } from "./unicode-casefold";
 
 // Keep aligned with receivefs.ForbiddenComponent; Git metadata is transferable.
+/**
+ * Các thư mục nhạy cảm bị cấm tuyệt đối trong đường dẫn nhận:
+ * `.ssh`, `.gnupg` — thư mục khóa bí mật. `.git` được phép (metadata git
+ * có thể chuyển giao bình thường). Giữ đồng bộ với receivefs.ForbiddenComponent
+ * của bản CLI Go.
+ */
 const forbiddenComponents = new Set([".ssh", ".gnupg"]);
+
+/**
+ * Tên thiết bị đặc biệt của Windows (không phân biệt hoa/thường, kể cả khi có
+ * phần mở rộng như "CON.txt" vẫn trỏ tới thiết bị console).
+ */
 const windowsDeviceNames = new Set([
   "CON",
   "PRN",
@@ -21,16 +58,46 @@ const windowsDeviceNames = new Set([
   "CONOUT$",
 ]);
 
+/**
+ * Tạo khóa so sánh va chạm tên đường dẫn: case-fold Unicode.
+ * Dùng để phát hiện hai đường dẫn "khác chuỗi nhưng trùng trên FS
+ * case-insensitive/chuẩn hóa Unicode".
+ */
 export function collisionKey(value: string) {
   return foldCase(value);
 }
 
+/**
+ * Kiểm tra một thành phần đường dẫn có phải tên thiết bị Windows không.
+ * - Tách phần trước dấu "." đầu tiên (stem), viết hoa.
+ * - Khớp danh sách thiết bị cố định hoặc COM1-9/LPT1-9 (kể cả chữ số trên
+ *   U+00B9/B2/B3: ¹²³).
+ */
 function isWindowsDeviceName(component: string) {
   const dot = component.indexOf(".");
   const stem = (dot === -1 ? component : component.slice(0, dot)).toUpperCase();
   return windowsDeviceNames.has(stem) || /^(?:COM|LPT)(?:[1-9¹²³])$/.test(stem);
 }
 
+/**
+ * Kiểm tra một phân đoạn (segment) đơn của đường dẫn sau khi đã tách theo "/".
+ * Tham số:
+ *  - raw: phân đoạn gốc
+ *  - value: đường dẫn đầy đủ (chỉ dùng cho thông báo lỗi)
+ * Trả về segment đã chuẩn hóa NFC.
+ *
+ * Các kiểm tra theo thứ tự:
+ *   1. Mọi ký tự phải thuộc chữ/số/dấu câu/ký hiệu/khoảng trắng Unicode cho
+ *      phép — chặn ký tự điều khiển, NUL, ký tự điều khiển C0/C1...
+ *   2. Cấm dấu ":" — chặn Alternate Data Stream NTFS (vd "file.txt:ads") và
+ *      ổ đĩa.
+ *   3. Cấm kết thúc bằng "." hoặc " " — Windows tự cắt các ký tự này khi tạo
+ *      file, gây lệch tên thực tế so với tên khai báo.
+ *   4. Cấm tên thiết bị Windows (CON, NUL, COM1...).
+ *   5. Map alias NTFS 8.3 dạng "SSH~1" về ".ssh" rồi so với danh sách cấm
+ *      (.ssh/.gnupg). Alias dạng băm (hash-based) không nhận diện được bằng
+ *      từ pháp nên không thể chặn ở đây (giới hạn đã biết).
+ */
 function validateSegment(raw: string, value: string) {
   const segment = raw.normalize("NFC");
   if (
@@ -60,6 +127,15 @@ function validateSegment(raw: string, value: string) {
   return segment;
 }
 
+/**
+ * Tách một đường dẫn tương đối thành mảng phân đoạn đã kiểm tra.
+ * - Đổi "\" thành "/" (chấp nhận cả đường dẫn kiểu Windows từ peer).
+ * - Cấm byte NUL.
+ * - Cấm đường dẫn tuyệt đối (bắt đầu bằng "/" hoặc "X:").
+ * - Bỏ qua phân đoạn rỗng và ".".
+ * - Cấm ".." (path traversal thoát khỏi thư mục đích).
+ * - Kiểm tra từng phân đoạn bằng validateSegment.
+ */
 function cleanSegments(value: string) {
   const replaced = value.replaceAll("\\", "/");
   if (replaced.includes("\0"))
@@ -77,11 +153,21 @@ function cleanSegments(value: string) {
   return segments;
 }
 
+/**
+ * Chuẩn hóa đường dẫn thư mục nhận. Mặc định "." (thư mục gốc đích).
+ * Trả về các phân đoạn nối bằng "/" hoặc "." nếu rỗng.
+ */
 export function normalizeFolder(value = ".") {
   const segments = cleanSegments(value);
   return segments.join("/") || ".";
 }
 
+/**
+ * Chuẩn hóa cặp (thư mục, tên file) thành đường dẫn tương đối an toàn.
+ * Ràng buộc: `nameValue` phải là BASENAME thuần — không chứa "/" hay "\"
+ * (kể cả sau khi thay "\" -> "/") để không thể chèn thêm tầng thư mục qua
+ * trường tên file. Trả về { folder, name, path }.
+ */
 export function normalizeFilePath(folderValue: string, nameValue: string) {
   const folder = normalizeFolder(folderValue);
   const nameSegments = cleanSegments(nameValue);
@@ -97,6 +183,13 @@ export function normalizeFilePath(folderValue: string, nameValue: string) {
   return { folder, name, path };
 }
 
+/**
+ * Chuẩn hóa tên file người dùng chọn để gửi đi (phía sender).
+ * - Thay mọi ký tự phân cách Unicode (\p{Z}, vd U+202F do macOS chèn) bằng
+ *   khoảng trắng ASCII vì Go `unicode.IsPrint` chấp nhận space nhưng từ chối
+ *   các separator khác — tránh peer CLI từ chối file.
+ * - Sau đó đi qua normalizeFilePath(".", ...) để bảo đảm là basename an toàn.
+ */
 export function normalizeOutgoingFileName(value: string) {
   // Go's unicode.IsPrint accepts ASCII space but rejects the other Unicode
   // separator characters commonly inserted into filenames by macOS.
@@ -104,6 +197,10 @@ export function normalizeOutgoingFileName(value: string) {
   return normalizeFilePath(".", compatible).name;
 }
 
+/**
+ * Kiểm tra kích thước file trên wire là số nguyên an toàn >= 0.
+ * Trả về size đã đảm bảo hợp lệ; ném lỗi nếu không.
+ */
 function finiteSize(file: WireFileInfo) {
   const size = file.s ?? 0;
   if (!Number.isSafeInteger(size) || size < 0) {
@@ -112,13 +209,20 @@ function finiteSize(file: WireFileInfo) {
   return size;
 }
 
+/** Loại đích đến: file hay thư mục (dùng để phát hiện xung đột cha-con). */
 type DestinationKind = "file" | "directory";
 
+/** Một đường dẫn đích đã được đăng ký trong bảng chống va chạm. */
 interface Destination {
   path: string;
   kind: DestinationKind;
 }
 
+/**
+ * Thêm một đường dẫn đích vào bảng `destinations` với khóa collisionKey.
+ * Nếu đã tồn tại đường dẫn tương đương (kể cả khác hoa/thường) → ném lỗi
+ * "Duplicate destination path" kèm đường dẫn xung đột.
+ */
 function addDestination(
   destinations: Map<string, Destination>,
   path: string,
@@ -134,6 +238,11 @@ function addDestination(
   destinations.set(key, { path, kind });
 }
 
+/**
+ * Kiểm tra xung đột cha-con: không đường dẫn nào được nằm dưới một đường
+ * dẫn khác có kind = "file" (vd có file "a" và "a/b" cùng lúc — không thể
+ * tạo trên filesystem). Duyệt mọi tiền tố (ancestor) của từng đường dẫn.
+ */
 function validateDestinationAncestors(destinations: Map<string, Destination>) {
   for (const destination of destinations.values()) {
     const segments =
@@ -150,6 +259,34 @@ function validateDestinationAncestors(destinations: Map<string, Destination>) {
   }
 }
 
+/**
+ * Kiểm tra toàn bộ thông tin `fileinfo` của sender (`SenderInfoWire`) và
+ * chuyển thành `TransferOffer` an toàn cho phía nhận.
+ *
+ * Trình tự:
+ *   1. Kiểm tra tính năng bundle (BUNDLE_FEATURE + BundleLimits hợp lệ) và
+ *      thuật toán hash (chỉ chấp nhận "xxhash").
+ *   2. Xác định có bật per-file-compression-v1 không.
+ *   3. Với từng file trong `FilesToTransfer`:
+ *      - Chặn symlink (`wire.sy`).
+ *      - Chuẩn hóa đường dẫn (fr + n) và chống trùng lặp/xung đột.
+ *      - Kiểm tra kích thước hợp lệ, cộng dồn tổng (chống tràn số nguyên an toàn).
+ *      - Giải mã hash base64 (rỗng nếu thiếu).
+ *      - Xác định cờ `compressed` theo feature per-file-compression (nếu peer
+ *        hỗ trợ dùng `wire.c`, ngược lại dùng `!info.NoCompress`).
+ *      - Xác định `bundleEligible`: file thường (`p`), không phải text-file
+ *        (`tf`), không symlink, mode hợp lệ <= 0xffffffff, không có bit kiểu
+ *        Go fs.ModeType (0x8f280000 — dir/symlink/device...), kích thước
+ *        1 byte..1 MiB.
+ *   4. Với từng thư mục rỗng (`EmptyFoldersToTransfer`): chuẩn hóa, chống
+ *      trùng và đăng ký kind "directory".
+ *   5. Kiểm tra xung đột cha-con (validateDestinationAncestors).
+ *   6. Nếu là truyền văn bản (`SendingText`): bắt buộc đúng 1 payload, không
+ *      có thư mục, kích thước 1..1 MiB, không phải archive trích xuất được
+ *      (`tf`), đường dẫn phải ở gốc (".") và tên bắt đầu bằng "croc-stdin-".
+ *   7. Trả về TransferOffer; `bundleLimits` chỉ bật khi peer quảng bá bundle,
+ *      không phải text và không phải chế độ Ask.
+ */
 export function validateSenderInfo(info: SenderInfoWire): TransferOffer {
   const bundleAdvertised = (info.Features ?? []).includes(BUNDLE_FEATURE);
   if (info.BundleLimits !== undefined) validateBundleLimits(info.BundleLimits);
@@ -159,12 +296,14 @@ export function validateSenderInfo(info: SenderInfoWire): TransferOffer {
     throw new Error(`Hash algorithm "${info.HashAlgorithm}" is not supported`);
   }
 
+  // Per-file compression: sender báo chunk nào nén được thì `c` phản ánh điều đó.
   const perFileCompression = (info.Features ?? []).includes(
     "per-file-compression-v1",
   );
   const destinations = new Map<string, Destination>();
   const files: OfferedFile[] = [];
   let totalSize = 0;
+  // Bước 3: duyệt & xác thực từng file trong manifest.
   for (const wire of info.FilesToTransfer ?? []) {
     if (wire.sy)
       throw new Error("Symlink transfers are not supported in the browser");
@@ -195,14 +334,17 @@ export function validateSenderInfo(info: SenderInfoWire): TransferOffer {
     });
   }
 
+  // Bước 4: danh sách thư mục rỗng cần tạo trước khi nhận file.
   const emptyFolders: string[] = [];
   for (const wire of info.EmptyFoldersToTransfer ?? []) {
     const folder = normalizeFolder(wire.fr ?? ".");
     addDestination(destinations, folder, "directory");
     emptyFolders.push(folder);
   }
+  // Bước 5: phát hiện file/thư mục lồng nhau không hợp lệ.
   validateDestinationAncestors(destinations);
 
+  // Bước 6: ràng buộc đặc biệt cho truyền văn bản (text message).
   if (info.SendingText) {
     if (
       files.length !== 1 ||
@@ -227,6 +369,7 @@ export function validateSenderInfo(info: SenderInfoWire): TransferOffer {
     }
   }
 
+  // Bước 7: đóng gói TransferOffer cuối cùng cho receiveFiles.
   return {
     kind: info.SendingText ? "text" : "files",
     files,

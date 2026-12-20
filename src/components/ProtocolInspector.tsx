@@ -1,3 +1,17 @@
+/**
+ * ProtocolInspector.tsx — Bảng "Soi Giao Thức" (Protocol Inspector) theo thời gian thực.
+ *
+ * Vai trò trong kiến trúc:
+ * - Là lớp UI kết nối với event bus giao thức (protocolEventBus). Mọi hoạt động của tầng
+ *   giao thức (bắt tay PAKE, phân bổ chunk, tốc độ, sự kiện chẩn đoán) đều phát sự kiện
+ *   lên bus; component này đăng ký nhận snapshot và chỉ hiển thị, không tự xử lý giao thức.
+ * - Hiển thị 4 khối chính:
+ *   1) Tiến trình bắt tay PAKE SPAKE2 P-256 (4-5 mốc).
+ *   2) Ma trận phân bổ chunk giữa Relay Alpha (chẵn) / Relay Beta (lẻ) kèm chú giải màu.
+ *   3) Đồ thị sparkline thông lượng cuộn theo thời gian + tốc độ hiện tại.
+ *   4) Nhật ký sự kiện chẩn đoán trực tiếp, kèm nút xuất Markdown.
+ */
+
 import { useEffect, useState } from "react";
 import {
   Activity,
@@ -20,6 +34,16 @@ import type { Locale, Translations } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
 import { FlowWaveCanvas } from "./FlowWaveCanvas";
 
+/**
+ * Bảng ánh xạ trạng thái chunk (ChunkVisualState) sang lớp Tailwind màu nền tương ứng.
+ * Một trạng thái có 2 màu: dạng sáng (mặc định) và dark mode (tiền tố dark:).
+ * - pending : chưa truyền (màu nền trung tính)
+ * - alpha   : đã gửi/nhận qua Relay Alpha (xanh ngọc)
+ * - beta    : đã gửi/nhận qua Relay Beta (xanh dương)
+ * - verified: đã xác minh toàn vẹn SHA-256 (xanh lá)
+ * - resumed : lấy lại từ cache IndexedDB khi resume (chàm)
+ * - failover: đã chuyển hướng sang relay còn lại (cam)
+ */
 const CHUNK_COLOR: Record<ChunkVisualState, string> = {
   pending: "bg-[var(--cf-surface-muted)]",
   alpha: "bg-[#0D9488] dark:bg-[#2DD4BF]",
@@ -29,6 +53,17 @@ const CHUNK_COLOR: Record<ChunkVisualState, string> = {
   failover: "bg-[#D97706] dark:bg-[#FBBF24]",
 };
 
+/**
+ * Lấy tiêu đề sự kiện đã bản địa hóa theo eventCode.
+ *
+ * Đầu vào:
+ * - ev: sự kiện giao thức từ bus (có eventCode, title, detail, kind, timestamp...).
+ * - t: bộ chuỗi dịch của locale hiện tại.
+ *
+ * Đầu ra:
+ * - Chuỗi tiêu đề theo ngôn ngữ cho 4 mã sự kiện vòng đời phiên;
+ *   các mã khác dùng nguyên ev.title do tầng giao thức phát ra.
+ */
 function getLocalizedEventTitle(ev: ProtocolEvent, t: Translations): string {
   switch (ev.eventCode) {
     case "session-send-started":
@@ -44,6 +79,21 @@ function getLocalizedEventTitle(ev: ProtocolEvent, t: Translations): string {
   }
 }
 
+/**
+ * ThroughputSparkline — biểu đồ đường nhỏ (SVG polyline) thể hiện tốc độ truyền gần đây.
+ *
+ * Đầu vào:
+ * - samples: lịch sử mẫu tốc độ [{bytesPerSecond, ...}] từ snapshot của bus.
+ * - emptyText: thông điệp hiển thị khi chưa đủ dữ liệu (< 2 mẫu).
+ * - ariaLabel: nhãn trợ năng cho phần tử SVG (role="img").
+ *
+ * Cách vẽ:
+ * - Nếu < 2 mẫu -> hiển thị hộp thông báo rỗng thay vì đồ thị.
+ * - Ngược lại chuẩn hóa mỗi mẫu thành tọa độ (x, y) trong viewBox 320×60:
+ *   + x trải đều theo chỉ số mẫu.
+ *   + y đảo ngược (0 ở trên) và tỉ lệ theo giá trị lớn nhất (tối thiểu 1 để tránh chia 0).
+ * - Nối các điểm bằng <polyline> màu var(--cf-success).
+ */
 function ThroughputSparkline({
   samples,
   emptyText,
@@ -53,6 +103,7 @@ function ThroughputSparkline({
   emptyText: string;
   ariaLabel: string;
 }) {
+  // Bước 1: Chưa đủ 2 mẫu thì không vẽ đường, hiển thị trạng thái rỗng.
   if (samples.length < 2) {
     return (
       <div className="flex h-16 items-center justify-center rounded-xl border border-dashed border-[var(--cf-border)] bg-[var(--cf-surface-muted)] px-3 text-center text-xs text-[var(--cf-text-muted)]">
@@ -60,9 +111,12 @@ function ThroughputSparkline({
       </div>
     );
   }
+  // Bước 2: Tìm giá trị tốc độ lớn nhất (tối thiểu 1) làm thang đo cho trục y.
   const maxVal = Math.max(1, ...samples.map((s) => s.bytesPerSecond));
   const width = 320;
   const height = 60;
+  // Bước 3: Chuyển từng mẫu thành cặp "x,y" — x trải đều, y tỉ lệ nghịch với tốc độ
+  // (chừa lề trên/dưới 6px để nét vẽ không bị cắt).
   const points = samples
     .map((s, idx) => {
       const x = (idx / (samples.length - 1)) * width;
@@ -71,6 +125,7 @@ function ThroughputSparkline({
     })
     .join(" ");
 
+  // Bước 4: Render SVG với polyline nối các điểm đã tính.
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
@@ -91,7 +146,11 @@ function ThroughputSparkline({
   );
 }
 
+/**
+ * Props của ProtocolInspector.
+ */
 export interface ProtocolInspectorProps {
+  /** Ngôn ngữ hiển thị; mặc định "vi". */
   locale?: Locale;
 }
 
@@ -100,18 +159,46 @@ export interface ProtocolInspectorProps {
  * Visualizes 5-step cryptographic PAKE (SPAKE2 P-256) handshake milestones,
  * concurrent chunk allocation matrix across Relay Alpha and Relay Beta,
  * rolling throughput sparkline, and live diagnostic event logs.
+ *
+ * Component soi giao thức theo thời gian thực.
+ *
+ * Luồng nối UI <-> giao thức (event bus):
+ * 1. Khởi tạo state `snap` bằng snapshot hiện tại của protocolEventBus (lấy đồng bộ lần đầu).
+ * 2. Trong useEffect (chỉ chạy 1 lần khi mount), gọi protocolEventBus.subscribe(setSnap).
+ *    Bus sẽ gọi setSnap(snapshotMới) mỗi khi tầng giao thức phát sự kiện -> React re-render.
+ *    Hàm unsubscribe được bus trả về và dùng làm cleanup khi component unmount.
+ * 3. Các nút hành động (reset, export) gọi trực tiếp method của bus hoặc đọc snapshot-state.
+ *
+ * Component thuần hiển thị: không gọi mạng, không chạy logic mã hóa/truyền tải.
  */
 export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
+  // Bước 1: Khởi tạo snapshot từ trạng thái hiện tại của event bus (tránh nháy rỗng khi mount).
   const [snap, setSnap] = useState<InspectorSnapshot>(() => protocolEventBus.getSnapshot());
+  // Bước 2: Lấy bộ chuỗi dịch theo locale và tiêu đề trạng thái chunk để dùng trong grid/legend.
   const t = getTranslations(locale);
   const titles = t.inspector.chunkTitles;
 
+  // Bước 3: Đăng ký nhận cập nhật từ event bus. subscribe trả về hàm hủy đăng ký
+  // -> useEffect dùng chính hàm đó làm cleanup khi unmount, tránh rò rỉ listener.
   useEffect(() => {
     return protocolEventBus.subscribe(setSnap);
   }, []);
 
+  // ==========================================================================
+  // XỬ LÝ XUẤT BÁO CÁO MARKDOWN
+  // ==========================================================================
+  /**
+   * Tạo nội dung Markdown mô tả snapshot hiện tại và kích hoạt tải xuống.
+   *
+   * Cấu trúc báo cáo:
+   * - Phần đầu: Session ID, chế độ, hướng truyền, tổng dung lượng, phân bổ chunk.
+   * - Mục 1: danh sách bước bắt tay PAKE + AES-256-GCM dạng checkbox [x]/[ ].
+   * - Mục 2: nhật ký sự kiện (thời gian, loại, tiêu đề đã dịch, chi tiết).
+   * Có 2 bộ mẫu câu tương ứng locale "vi" và "en".
+   */
   const handleExportMarkdown = () => {
     const isVi = locale === "vi";
+    // Bước 1: Dựng mảng dòng Markdown theo ngôn ngữ hiện tại.
     const lines = isVi
       ? [
           "# Báo cáo Soi Giao Thức CrocFlow (Protocol Inspector Log)",
@@ -156,14 +243,18 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
           ),
         ];
 
+    // Bước 2: Kích hoạt tải tệp .md; tên tệp gắn timestamp để không ghi đè nhau.
     downloadTextFile(`crocflow-inspector-${Date.now()}.md`, lines.join("\n"));
   };
 
+  // Bước 4: Render giao diện. snap là nguồn dữ liệu duy nhất (single source of truth)
+  // cho mọi khối bên dưới; mỗi lần bus phát snapshot mới, toàn bộ các khối tự cập nhật.
   return (
     <aside
       aria-label={t.inspector.title}
       className="flex flex-col rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)]"
     >
+      {/* ===== KHỐI HEADER: tiêu đề, trạng thái phiên, nút xuất log & reset bus ===== */}
       {/* Header */}
       <div className="cf-wave-surface relative flex items-center justify-between gap-2 overflow-hidden rounded-t-2xl border-b border-[var(--cf-border)] px-4 py-3.5">
         <div className="cf-wave-scanlines pointer-events-none absolute inset-0" aria-hidden="true" />
@@ -186,6 +277,7 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
           </div>
         </div>
         <div className="relative z-10 flex shrink-0 items-center gap-2">
+          {/* Nút xuất toàn bộ snapshot + event log ra tệp Markdown (vô hiệu khi chưa có sự kiện) */}
           <button
             type="button"
             onClick={handleExportMarkdown}
@@ -197,6 +289,7 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
             <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t.inspector.exportShortBtn}</span>
           </button>
+          {/* Nút reset event bus: xoá snapshot/sự kiện hiện tại để bắt đầu phiên mới */}
           <button
             type="button"
             onClick={() => protocolEventBus.reset()}
@@ -210,6 +303,7 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
       </div>
 
       <div className="space-y-5 p-4">
+        {/* ===== KHỐI 1: Dòng thời gian bắt tay PAKE (SPAKE2 P-256) ===== */}
         {/* 1. PAKE (SPAKE2 P-256) Handshake Timeline */}
         <div>
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -222,6 +316,8 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
             </span>
           </div>
           <ol className="space-y-1.5">
+            {/* Với mỗi bước: lấy nhãn dịch theo step.id (fallback nhãn gốc), chọn icon
+                theo trạng thái done/active/error/pending và hiện thời điểm hoàn tất nếu có */}
             {snap.pakeSteps.map((step) => {
               const stepLabel = t.inspector.pakeSteps[step.id] ?? step.label;
               return (
@@ -264,6 +360,7 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
           </ol>
         </div>
 
+        {/* ===== KHỐI 2: Ma trận phân bổ chunk Alpha/Beta + chú giải màu ===== */}
         {/* 2. Chunk Allocation Map */}
         <div>
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -275,6 +372,7 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
             </span>
           </div>
 
+          {/* Grid 12 cột: mỗi ô là 1 chunk, màu lấy từ CHUNK_COLOR theo trạng thái chunkStates */}
           {snap.chunkStates.length > 0 ? (
             <div
               data-testid="chunk-grid"
@@ -327,6 +425,7 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
           </div>
         </div>
 
+        {/* ===== KHỐI 3: Tốc độ hiện tại + sparkline thông lượng cuộn ===== */}
         {/* 3. Throughput Metrics & Sparkline */}
         <div>
           <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -344,6 +443,7 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
           />
         </div>
 
+        {/* ===== KHỐI 4: Nhật ký sự kiện chẩn đoán trực tiếp (tối đa 20 sự kiện mới nhất) ===== */}
         {/* 4. Event Stream */}
         <div>
           <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider tabular-nums text-[var(--cf-text-muted)]">
@@ -355,6 +455,7 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
             </p>
           ) : (
             <ul className="max-h-52 space-y-2 overflow-y-auto pr-1 text-xs">
+              {/* Chỉ hiển thị 20 phần tử đầu của stream để giữ panel gọn */}
               {snap.events.slice(0, 20).map((ev) => (
                 <li
                   key={ev.id}

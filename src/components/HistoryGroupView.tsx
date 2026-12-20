@@ -1,3 +1,12 @@
+// ============================================================================
+// HistoryGroupView.tsx — Màn hình "Lịch sử, Danh tính thiết bị & Nhóm tháng".
+// Gồm 4 khối chức năng lớn:
+//   1) Bí danh thiết bị (Device Alias) — lưu cục bộ qua callback cha.
+//   2) Cụm mật khẩu nhóm xoay vòng theo tháng (HKDF-SHA-256 phía group-passphrase).
+//   3) Danh bạ thiết bị thường gặp (Peer Presets) — thêm/sửa/xóa/tìm/quick-send.
+//   4) Bảng lịch sử truyền tệp có tìm kiếm, lọc hướng và xóa toàn bộ (2 bước xác nhận).
+// Toàn bộ dữ liệu bền được đọc/ghi qua các module ../lib; component chỉ giữ UI state.
+// ============================================================================
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownLeft,
@@ -39,14 +48,23 @@ import { formatBytes, formatDateTimeVi } from "../lib/format";
 import type { Locale } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
 
+// Props của HistoryGroupView.
 export interface HistoryGroupViewProps {
+  /** Bí danh thiết bị hiện tại do App quản lý. */
   deviceAlias: string;
+  /** Callback cập nhật bí danh khi người dùng lưu form. */
   onUpdateDeviceAlias: (nextAlias: string) => void;
+  /** Danh sách bản ghi lịch sử truyền tệp đã tải sẵn từ cha. */
   history: TransferHistoryEntry[];
+  /** Yêu cầu cha đọc lại lịch sử sau khi xóa toàn bộ. */
   onRefreshHistory: () => void;
+  /** Điền mã nhóm tháng vào form Gửi. */
   onUseCodeForSend: (code: string) => void;
+  /** Điền mã nhóm tháng vào form Nhận. */
   onUseCodeForReceive: (code: string) => void;
+  /** Tùy chọn: kích hoạt gửi nhanh tới một peer preset. */
   onQuickSendToPeer?: (peer: PeerPreset) => void;
+  /** Ngôn ngữ giao diện, mặc định tiếng Việt. */
   locale?: Locale;
 }
 
@@ -66,17 +84,26 @@ export function HistoryGroupView({
   locale = "vi",
 }: HistoryGroupViewProps) {
   const t = getTranslations(locale);
+
+  // --- State nhóm 1: Bí danh thiết bị ---
+  // Bản nháp input (đồng bộ lại khi prop deviceAlias đổi) và cờ báo "đã lưu" tạm thời.
   const [aliasDraft, setAliasDraft] = useState(deviceAlias);
   const [aliasSaved, setAliasSaved] = useState(false);
 
-  // Group passphrases state
+  // --- State nhóm 2: Cụm mật khẩu nhóm xoay vòng theo tháng ---
+  // groups: danh sách cụm đã lưu (khởi tạo lười từ localStorage).
+  // derivedMap: map id -> mã nhóm đã dẫn xuất bất đồng bộ cho kỳ hiện tại.
+  // groupName/groupSecret: input form thêm cụm; groupError: lỗi validate.
   const [groups, setGroups] = useState<GroupPassphraseRecord[]>(() => loadGroupPassphrases());
   const [derivedMap, setDerivedMap] = useState<Record<string, DerivedGroupCode>>({});
   const [groupName, setGroupName] = useState("");
   const [groupSecret, setGroupSecret] = useState("");
   const [groupError, setGroupError] = useState<string | null>(null);
 
-  // Frequent Peer Presets state
+  // --- State nhóm 3: Danh bạ peer thường gặp ---
+  // peers: danh sách preset; peerSearchQuery: từ khóa lọc danh bạ.
+  // Các input form thêm/sửa; editingPeerId khác null khi đang sửa một preset.
+  // peerError/peerSuccess: phản hồi trạng thái form.
   const [peers, setPeers] = useState<PeerPreset[]>(() => loadPeerPresets());
   const [peerSearchQuery, setPeerSearchQuery] = useState("");
   const [peerAliasInput, setPeerAliasInput] = useState("");
@@ -86,24 +113,36 @@ export function HistoryGroupView({
   const [peerError, setPeerError] = useState<string | null>(null);
   const [peerSuccess, setPeerSuccess] = useState<string | null>(null);
 
-  // Transfer history state
+  // --- State nhóm 4: Lịch sử truyền tệp ---
+  // searchQuery: từ khóa tìm theo tên/mã/bí danh; directionFilter: lọc gửi/nhận/tất cả.
+  // confirmClear: bật bước xác nhận thứ hai trước khi xóa sạch lịch sử.
   const [searchQuery, setSearchQuery] = useState("");
   const [directionFilter, setDirectionFilter] = useState<"all" | "send" | "receive">("all");
   const [confirmClear, setConfirmClear] = useState(false);
 
+  // Kỳ tháng hiện tại dạng chuỗi (vd "2026-12") dùng làm muối cho HKDF.
   const currentPeriod = formatMonthlyPeriod(new Date());
 
+  // ==========================================================================
+  // PHẦN 2: Effects
+  // ==========================================================================
+
+  // Effect 1: Đồng bộ lại bản nháp bí danh mỗi khi prop deviceAlias thay đổi từ bên ngoài.
   useEffect(() => {
     setAliasDraft(deviceAlias);
   }, [deviceAlias]);
 
+  // Effect 2: Dẫn xuất lại mã nhóm cho mọi cụm mỗi khi danh sách cụm hoặc kỳ tháng đổi.
+  // Dùng cờ `active` để tránh setState sau khi component đã unmount / effect bị thay thế.
   useEffect(() => {
     let active = true;
     const computeAll = async () => {
       const entries: Record<string, DerivedGroupCode> = {};
+      // Bước 1: Duyệt tuần tự từng cụm và tính mã cho kỳ hiện tại.
       for (const g of groups) {
         entries[g.id] = await deriveMonthlyGroupCode(g.sharedSecret, currentPeriod);
       }
+      // Bước 2: Chỉ cập nhật state nếu effect này vẫn còn hiệu lực.
       if (active) setDerivedMap(entries);
     };
     void computeAll();
@@ -112,6 +151,11 @@ export function HistoryGroupView({
     };
   }, [groups, currentPeriod]);
 
+  // ==========================================================================
+  // PHẦN 3: Các handler xử lý sự kiện
+  // ==========================================================================
+
+  // Lưu bí danh thiết bị: chặn submit mặc định, đẩy lên cha và hiện "đã lưu" ~1.8s.
   const handleSaveAlias = (e: React.FormEvent) => {
     e.preventDefault();
     onUpdateDeviceAlias(aliasDraft);
@@ -119,15 +163,19 @@ export function HistoryGroupView({
     setTimeout(() => setAliasSaved(false), 1800);
   };
 
+  // Thêm cụm mật khẩu nhóm mới.
   const handleAddGroup = (e: React.FormEvent) => {
+    // Bước 1: Chặn submit và xóa lỗi cũ.
     e.preventDefault();
     setGroupError(null);
+    // Bước 2: Chuẩn hóa input; tên không rỗng và bí mật tối thiểu 6 ký tự.
     const name = groupName.trim();
     const seed = groupSecret.trim();
     if (!name || seed.length < 6) {
       setGroupError(t.history.groupValidationError);
       return;
     }
+    // Bước 3: Tạo bản ghi mới (id theo thời điểm) và đặt lên đầu danh sách.
     const next: GroupPassphraseRecord[] = [
       {
         id: `grp-${Date.now()}`,
@@ -138,20 +186,24 @@ export function HistoryGroupView({
       },
       ...groups,
     ];
+    // Bước 4: Cập nhật state, ghi bền xuống storage và xóa trắng form.
     setGroups(next);
     saveGroupPassphrases(next);
     setGroupName("");
     setGroupSecret("");
   };
 
+  // Xóa một cụm theo id: lọc danh sách, cập nhật state và ghi bền.
   const handleRemoveGroup = (id: string) => {
     const next = groups.filter((g) => g.id !== id);
     setGroups(next);
     saveGroupPassphrases(next);
   };
 
-  // Peer preset actions
+  // --- Peer preset actions ---
+  // Lưu preset peer (thêm mới hoặc cập nhật nếu đang ở chế độ sửa).
   const handleSavePeer = (e: React.FormEvent) => {
+    // Bước 1: Chặn submit, xóa lỗi cũ, kiểm tra bí danh bắt buộc.
     e.preventDefault();
     setPeerError(null);
     const cleanAlias = peerAliasInput.trim();
@@ -160,6 +212,7 @@ export function HistoryGroupView({
       return;
     }
 
+    // Bước 2: Ghi preset qua history-store; "default" nghĩa là không ưu tiên profile nào.
     const saved = savePeerPreset({
       id: editingPeerId || undefined,
       alias: cleanAlias,
@@ -167,6 +220,7 @@ export function HistoryGroupView({
       notes: peerNotesInput.trim() || undefined,
     });
 
+    // Bước 3: Tải lại danh sách, reset form, thoát chế độ sửa và báo thành công tạm thời.
     setPeers(loadPeerPresets());
     setPeerAliasInput("");
     setPeerProfileInput("default");
@@ -180,6 +234,7 @@ export function HistoryGroupView({
     setTimeout(() => setPeerSuccess(null), 2500);
   };
 
+  // Đưa một preset vào form để chỉnh sửa: điền sẵn các trường và ghi nhớ id đang sửa.
   const handleStartEditPeer = (peer: PeerPreset) => {
     setEditingPeerId(peer.id);
     setPeerAliasInput(peer.alias);
@@ -188,6 +243,7 @@ export function HistoryGroupView({
     setPeerError(null);
   };
 
+  // Hủy chế độ sửa: xóa id đang sửa và đưa form về mặc định.
   const handleCancelEditPeer = () => {
     setEditingPeerId(null);
     setPeerAliasInput("");
@@ -196,6 +252,7 @@ export function HistoryGroupView({
     setPeerError(null);
   };
 
+  // Xóa preset theo id; nếu preset đang được sửa thì hủy luôn chế độ sửa.
   const handleDeletePeer = (id: string) => {
     deletePeerPreset(id);
     setPeers(loadPeerPresets());
@@ -204,6 +261,7 @@ export function HistoryGroupView({
     }
   };
 
+  // Gửi nhanh tới peer: cập nhật mốc "lastSeen" (touch), tải lại danh sách rồi báo cha.
   const handleQuickSend = (peer: PeerPreset) => {
     touchPeerPreset(peer.id);
     setPeers(loadPeerPresets());
@@ -212,6 +270,11 @@ export function HistoryGroupView({
     }
   };
 
+  // ==========================================================================
+  // PHẦN 4: Giá trị dẫn xuất (memo hóa) & helper định dạng
+  // ==========================================================================
+
+  // Lọc danh bạ peer theo bí danh hoặc ghi chú (không phân biệt hoa/thường).
   const filteredPeers = useMemo(() => {
     const q = peerSearchQuery.trim().toLowerCase();
     if (!q) return peers;
@@ -222,6 +285,7 @@ export function HistoryGroupView({
     );
   }, [peers, peerSearchQuery]);
 
+  // Lọc lịch sử theo hướng gửi/nhận và từ khóa (tên tóm tắt, codephrase, bí danh thiết bị).
   const filteredHistory = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return history.filter((item) => {
@@ -235,12 +299,17 @@ export function HistoryGroupView({
     });
   }, [history, searchQuery, directionFilter]);
 
+  // Định dạng mốc thời gian: tiếng Việt dùng formatDateTimeVi, ngôn ngữ khác dùng locale máy.
   const formatDate = (ts: number) => {
     return locale === "vi" ? formatDateTimeVi(ts) : new Date(ts).toLocaleString();
   };
 
+  // ==========================================================================
+  // PHẦN 5: Render giao diện
+  // ==========================================================================
   return (
     <div className="space-y-6">
+      {/* Khối tiêu đề trang */}
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--cf-text)]">
           {t.history.title}
@@ -250,8 +319,12 @@ export function HistoryGroupView({
         </p>
       </div>
 
+      {/* ====================================================================
+          KHU VỰC A: Hàng trên — Thẻ bí danh thiết bị (5 cột) + Thẻ nhóm tháng (7 cột)
+          ==================================================================== */}
       {/* Device Alias + Monthly Group Passphrase Row */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* A1. Thẻ bí danh thiết bị: form nhập tên hiển thị và nút lưu */}
         {/* Device Alias Card */}
         <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5 lg:col-span-5">
           <div className="flex items-center gap-2.5">
@@ -298,6 +371,8 @@ export function HistoryGroupView({
           </form>
         </section>
 
+        {/* A2. Thẻ cụm mật khẩu nhóm xoay vòng theo tháng:
+            hiển thị kỳ hiện tại, form thêm cụm, danh sách cụm kèm mã dẫn xuất + nút dùng/xóa */}
         {/* Monthly Rotating Group Passphrase Card */}
         <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -359,12 +434,14 @@ export function HistoryGroupView({
               <span>{t.history.newGroupBtn}</span>
             </button>
           </form>
+          {/* Thông báo lỗi validate tên/bí mật nhóm (nếu có) */}
           {groupError && (
             <p role="alert" className="mt-2 text-xs font-semibold text-[var(--cf-danger)]">
               {groupError}
             </p>
           )}
 
+          {/* Danh sách cụm đã lưu; mỗi cụm hiển thị mã dẫn xuất cho kỳ hiện tại */}
           {groups.length > 0 ? (
             <ul className="mt-4 divide-y divide-[var(--cf-border)] rounded-xl border border-[var(--cf-border)]">
               {groups.map((g) => {
@@ -427,6 +504,10 @@ export function HistoryGroupView({
         </section>
       </div>
 
+      {/* ====================================================================
+          KHU VỰC B: Quản lý danh bạ peer thường gặp
+          Gồm tiêu đề + ô tìm kiếm, form thêm/sửa preset, và danh sách preset đã lọc.
+          ==================================================================== */}
       {/* Frequent Peer Presets Management Section */}
       <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -462,6 +543,8 @@ export function HistoryGroupView({
           )}
         </div>
 
+        {/* Biểu mẫu thêm mới hoặc chỉnh sửa preset peer:
+            bí danh bắt buộc, profile relay ưu tiên (tùy chọn), ghi chú (tùy chọn) */}
         {/* Add / Edit Peer Form */}
         <form
           onSubmit={handleSavePeer}
@@ -572,6 +655,7 @@ export function HistoryGroupView({
           )}
         </form>
 
+        {/* Danh sách peer sau khi lọc; mỗi dòng có nút gửi nhanh / sửa / xóa */}
         {/* Existing Peers List */}
         {filteredPeers.length > 0 ? (
           <ul className="mt-4 divide-y divide-[var(--cf-border)] rounded-xl border border-[var(--cf-border)]">
@@ -654,6 +738,11 @@ export function HistoryGroupView({
         )}
       </section>
 
+      {/* ====================================================================
+          KHU VỰC C: Bảng lịch sử truyền tệp
+          Thanh công cụ (đếm kết quả, tìm kiếm, lọc hướng, xóa có xác nhận 2 bước)
+          + bảng kết quả hoặc trạng thái rỗng.
+          ==================================================================== */}
       {/* Transfer History Table */}
       <section className="overflow-hidden rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cf-border)] px-5 py-3.5">
@@ -698,6 +787,7 @@ export function HistoryGroupView({
               ))}
             </div>
 
+            {/* Nút "Xóa lịch sử": bấm lần 1 chuyển sang cặp nút Xác nhận/Hủy */}
             {history.length > 0 &&
               (!confirmClear ? (
                 <button
@@ -733,6 +823,7 @@ export function HistoryGroupView({
           </div>
         </div>
 
+        {/* Trạng thái rỗng khi không có bản ghi khớp bộ lọc / chưa có lịch sử */}
         {filteredHistory.length === 0 ? (
           <div className="p-5">
             <div className="flex flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-[var(--cf-border)] bg-[var(--cf-surface-muted)] px-5 py-8 text-center">
@@ -745,6 +836,7 @@ export function HistoryGroupView({
             </div>
           </div>
         ) : (
+          /* Bảng lịch sử: hướng + tóm tắt, giao thức/xác minh, dung lượng, thời điểm */
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>

@@ -1,23 +1,36 @@
+// ============================================================================
+// ModeSelector.tsx — Thanh chọn chế độ truyền ("standard" / "enhanced").
+// Gồm tablist 2 lựa chọn, nút mở hộp thoại so sánh chi tiết và modal giải thích.
+// Khi modal mở: nhấn Escape hoặc click nền mờ để đóng; click bên trong modal không đóng.
+// ============================================================================
 import { useState, useEffect } from "react";
 import { ShieldCheck, Layers, Info, X } from "lucide-react";
 import { getTranslations, type Locale } from "../lib/i18n";
 
+// Props của ModeSelector.
 export interface ModeSelectorProps {
+  /** Chế độ hiện tại: chuẩn (Croc v11) hoặc nâng cao (đa relay/stream). */
   mode: "standard" | "enhanced";
+  /** Callback khi người dùng chọn tab khác. */
   onChangeMode: (mode: "standard" | "enhanced") => void;
+  /** Khóa thao tác chuyển chế độ (vd đang truyền tệp). */
   disabled?: boolean;
+  /** Ngôn ngữ giao diện, mặc định tiếng Việt. */
   locale?: Locale;
 }
 
+// Component chọn chế độ kèm modal so sánh Standard vs Enhanced.
 export function ModeSelector({
   mode,
   onChangeMode,
   disabled = false,
   locale = "vi",
 }: ModeSelectorProps) {
+  // Trạng thái đóng/mở modal giải thích so sánh chế độ.
   const [showInfo, setShowInfo] = useState(false);
   const t = getTranslations(locale);
 
+  // Effect: chỉ gắn listener phím Escape khi modal đang mở; dọn dẹp khi đóng/unmount.
   useEffect(() => {
     if (!showInfo) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -31,11 +44,13 @@ export function ModeSelector({
 
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      {/* Cụm 2 tab chọn chế độ (ARIA tablist) */}
       <div
         role="tablist"
         aria-label={t.modeSelector.ariaLabel}
         className="inline-flex items-center gap-1 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-1"
       >
+        {/* Tab "Standard": chế độ Croc v11 tiêu chuẩn */}
         <button
           type="button"
           role="tab"
@@ -52,6 +67,7 @@ export function ModeSelector({
           <span>{t.modeSelector.standardTab}</span>
         </button>
 
+        {/* Tab "Enhanced": chế độ nâng cao đa relay / stream song song */}
         <button
           type="button"
           role="tab"
@@ -69,6 +85,7 @@ export function ModeSelector({
         </button>
       </div>
 
+      {/* Nút mở modal so sánh chi tiết hai chế độ */}
       <button
         type="button"
         onClick={() => setShowInfo(true)}
@@ -79,6 +96,7 @@ export function ModeSelector({
         <Info className="h-4 w-4" aria-hidden="true" />
       </button>
 
+      {/* Modal so sánh chế độ (chỉ render khi showInfo = true) */}
       {showInfo && (
         <div
           role="dialog"
@@ -87,10 +105,12 @@ export function ModeSelector({
           className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--cf-scrim)] p-4"
           onClick={() => setShowInfo(false)}
         >
+          {/* stopPropagation: bấm trong khung modal không lan ra nền và không đóng modal */}
           <div
             className="w-full max-w-lg rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-6 text-[var(--cf-text)] shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Đầu modal: tiêu đề + nút đóng X */}
             <div className="flex items-center justify-between border-b border-[var(--cf-border)] pb-3">
               <h2
                 id="mode-comparison-title"
@@ -108,7 +128,9 @@ export function ModeSelector({
               </button>
             </div>
 
+            {/* Thân modal: 2 thẻ so sánh đặc điểm Standard và Enhanced */}
             <div className="mt-4 space-y-3.5 text-xs text-[var(--cf-text-muted)]">
+              {/* Thẻ Standard: 3 gạch đầu dòng ưu điểm */}
               <div className="rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4">
                 <div className="flex items-center gap-2 font-semibold text-[var(--cf-text)]">
                   <ShieldCheck className="h-4 w-4 text-[var(--cf-primary)]" aria-hidden="true" />
@@ -121,6 +143,7 @@ export function ModeSelector({
                 </ul>
               </div>
 
+              {/* Thẻ Enhanced: 3 gạch đầu dòng ưu điểm */}
               <div className="rounded-xl border border-[var(--cf-success)]/35 bg-[var(--cf-success-soft)] p-4">
                 <div className="flex items-center gap-2 font-semibold text-[var(--cf-success)]">
                   <Layers className="h-4 w-4" aria-hidden="true" />
@@ -134,6 +157,7 @@ export function ModeSelector({
               </div>
             </div>
 
+            {/* Chân modal: nút "Đã hiểu" để đóng */}
             <div className="mt-5 flex justify-end">
               <button
                 type="button"

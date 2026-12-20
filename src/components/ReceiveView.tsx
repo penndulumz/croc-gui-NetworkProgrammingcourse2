@@ -103,7 +103,10 @@ interface DirectoryTreeNode {
   subfolders: Map<string, DirectoryTreeNode>;
 }
 
+// Dựng cây thư mục từ danh sách file đã nhận Enhanced (mỗi file có relativePath có thể chứa "/" hoặc "\").
+// Mỗi nút có tên, đường dẫn tương đối, danh sách file trực tiếp và Map thư mục con.
 function buildDirectoryTree(files: ReceivedEnhancedFile[]): DirectoryTreeNode {
+  // Nút gốc đại diện cho thư mục gốc của gói nhận được.
   const root: DirectoryTreeNode = {
     name: "",
     path: "",
@@ -112,10 +115,12 @@ function buildDirectoryTree(files: ReceivedEnhancedFile[]): DirectoryTreeNode {
   };
 
   for (const file of files) {
+    // Chuẩn hóa đường dẫn: đổi "\" thành "/" và bỏ "/" đầu; tách thành các đoạn tên.
     const rawPath = file.relativePath.replace(/\\/g, "/").replace(/^\/+/, "");
     const parts = rawPath.split("/").filter(Boolean);
     let current = root;
 
+    // Duyệt mọi đoạn trừ đoạn cuối (tên file) để tạo/cập nhật các thư mục cha.
     for (let i = 0; i < parts.length - 1; i++) {
       const folderName = parts[i];
       const folderPath = current.path ? `${current.path}/${folderName}` : folderName;
@@ -131,12 +136,14 @@ function buildDirectoryTree(files: ReceivedEnhancedFile[]): DirectoryTreeNode {
       }
       current = next;
     }
+    // Gắn file vào thư mục lá tương ứng.
     current.files.push(file);
   }
 
   return root;
 }
 
+// Đệ quy tính tổng số file và tổng byte của một nhánh cây thư mục (dùng hiển thị badge thư mục).
 function countTreeStats(node: DirectoryTreeNode): { totalCount: number; totalBytes: number } {
   let totalCount = node.files.length;
   let totalBytes = node.files.reduce((sum, f) => sum + f.size, 0);
@@ -157,6 +164,8 @@ interface FolderTreeNodeViewProps {
   locale: Locale;
 }
 
+// Component con hiển thị đệ quy một nút cây thư mục: các thư mục con (sắp xếp theo tên,
+// có thể mở/đóng) và các file trong nút (kèm nút lưu riêng từng file).
 const FolderTreeNodeView: React.FC<FolderTreeNodeViewProps> = ({
   node,
   openFolders,
@@ -166,6 +175,7 @@ const FolderTreeNodeView: React.FC<FolderTreeNodeViewProps> = ({
   locale,
 }) => {
   const t = getTranslations(locale);
+  // Sắp xếp thư mục và file theo tên để hiển thị ổn định.
   const sortedSubfolders = Array.from(node.subfolders.values()).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
@@ -261,13 +271,18 @@ const FolderTreeNodeView: React.FC<FolderTreeNodeViewProps> = ({
   );
 };
 
+// FolderTree: dựng cây thư mục từ danh sách file, mặc định mở tất cả thư mục
+// và cung cấp hàm toggle trạng thái mở/đóng cho từng đường dẫn.
+// onDownloadFile mặc định tải file xuống trực tiếp qua downloadBinaryFile.
 export const FolderTree: React.FC<FolderTreeProps> = ({
   files,
   onDownloadFile = (f) => downloadBinaryFile(f.name, f.bytes, f.mimeType),
   locale = "vi",
 }) => {
+  // Cây thư mục được memo hóa theo danh sách file đầu vào.
   const rootNode = useMemo(() => buildDirectoryTree(files), [files]);
 
+  // Tập hợp tất cả đường dẫn thư mục (trừ gốc) để khởi tạo trạng thái mở.
   const allFolderPaths = useMemo(() => {
     const paths = new Set<string>();
     const collect = (n: DirectoryTreeNode) => {
@@ -278,12 +293,15 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
     return paths;
   }, [rootNode]);
 
+  // Các thư mục đang mở; mặc định mở toàn bộ.
   const [openFolders, setOpenFolders] = useState<Set<string>>(() => new Set(allFolderPaths));
 
+  // Khi danh sách file/cây thay đổi (ví dụ nhận gói mới), mở lại toàn bộ thư mục.
   useEffect(() => {
     setOpenFolders(new Set(allFolderPaths));
   }, [allFolderPaths]);
 
+  // Đảo trạng thái mở/đóng của một thư mục theo đường dẫn (tạo Set mới để kích hoạt re-render).
   const handleToggleFolder = (path: string) => {
     setOpenFolders((prev) => {
       const next = new Set(prev);
@@ -310,6 +328,10 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
   );
 };
 
+// Làm sạch chuỗi người dùng nhập/paste thành Codephrase hợp lệ:
+// - trim, bỏ tiền tố "croc " / "croc send " nếu dán cả lệnh CLI;
+// - đổi khoảng trắng/gạch dưới thành "-", bỏ ký tự không phải chữ/số/"-";
+// - gộp nhiều "-" liên tiếp, chuyển về chữ thường.
 export function sanitizeCodephraseInput(raw: string): string {
   let clean = raw.trim();
   if (/^croc\s+/i.test(clean)) {
@@ -321,12 +343,15 @@ export function sanitizeCodephraseInput(raw: string): string {
   return clean.toLowerCase();
 }
 
+// Trích Codephrase (và mode nếu có) từ nội dung QR:
+// chấp nhận URL có query ?code= / ?codephrase= (hoặc trong fragment #...), hoặc chuỗi mã thuần.
 function extractCodephraseFromQr(raw: string): { codephrase: string; mode?: ReceiveMode } | null {
   const value = raw.trim();
   const candidates: string[] = [];
   let mode: ReceiveMode | undefined;
 
   try {
+    // Thử parse như URL tương đối so với origin hiện tại.
     const link = new URL(value, window.location.origin);
     for (const key of ["code", "codephrase"]) {
       const candidate = link.searchParams.get(key);
@@ -344,6 +369,7 @@ function extractCodephraseFromQr(raw: string): { codephrase: string; mode?: Rece
     // Plain Codephrases are not URLs; validate them below.
   }
 
+  // Thêm giá trị gốc làm ứng viên cuối (trường hợp QR chỉ chứa mã thuần).
   candidates.push(value);
   for (const candidate of candidates) {
     const codephrase = sanitizeCodephraseInput(candidate);
@@ -364,49 +390,81 @@ export function ReceiveView({
   locale = "vi",
 }: ReceiveViewProps) {
   const t = getTranslations(locale);
+  // ===== STATE: chế độ nhận và mã phiên =====
+  // Mode nhận: "standard" (croc gốc) hoặc "enhanced" (manifest + SHA-256 + dual-relay).
+  // Ưu tiên prefillMode nếu được truyền vào từ link/QR, mặc định "enhanced".
   const [mode, setMode] = useState<ReceiveMode>(prefillMode ?? "enhanced");
+  // Codephrase người dùng nhập/quét QR; nếu có prefillCode thì làm sạch và điền sẵn.
   const [codephrase, setCodephrase] = useState(() =>
     prefillCode ? sanitizeCodephraseInput(prefillCode) : "",
   );
+  // Bật/tắt Dual-Relay ở Enhanced Mode (hai đầu phải thống nhất qua bắt tay).
   const [dualRelay, setDualRelay] = useState(true);
 
+  // ===== STATE: trạng thái phiên, thông báo và tiến độ =====
+  // busy = đang có phiên nhận chạy (khóa input, đổi nút thành Cancel).
   const [busy, setBusy] = useState(false);
+  // Dòng trạng thái do protocol báo qua onStatus.
   const [statusText, setStatusText] = useState("");
+  // Lỗi hiển thị cho người dùng (validate, QR, protocol...).
   const [errorText, setErrorText] = useState<string | null>(null);
+  // Thông báo thành công sau khi nhận xong.
   const [successText, setSuccessText] = useState<string | null>(null);
 
+  // Tiến độ Standard Mode (byte/file từ receiveFiles onProgress).
   const [stdProgress, setStdProgress] = useState<CrocFileProgress | null>(null);
+  // Tiến độ Enhanced Mode (chunk/file/trạng thái kênh từ receiveEnhancedTransfer onProgress).
   const [enhProgress, setEnhProgress] = useState<EnhancedProgress | null>(null);
+  // Cặp RTT Alpha/Beta đã phân giải, truyền xuống StreamInspectorDrawer.
   const [streamPairRtts, setStreamPairRtts] = useState<{
     alphaRttMs: number | null;
     betaRttMs: number | null;
   }>({ alphaRttMs: null, betaRttMs: null });
+  // Danh sách file được máy gửi chào (offer) ở Standard Mode, dùng cho preview và progress từng file.
   const [offeredFiles, setOfferedFiles] = useState<OfferedFile[] | null>(null);
+  // Tracker tốc độ/ETA thời gian trượt; tạo mới mỗi phiên nhận.
   const metricsTrackerRef = useRef<RollingMetricsTracker | null>(null);
   const [metrics, setMetrics] = useRollingMetrics(metricsTrackerRef, busy);
+  // Offer Standard đang chờ người dùng Accept/Reject (Promise resolve boolean).
   const [pendingStdOffer, setPendingStdOffer] = useState<PendingStandardOffer | null>(null);
+  // Offer Enhanced (manifest + resumePlan) đang chờ người dùng Accept/Reject.
   const [pendingEnhOffer, setPendingEnhOffer] = useState<PendingEnhancedOffer | null>(null);
 
+  // Văn bản nhận được ở Standard Mode (hiển thị, không tự tải xuống).
   const [receivedText, setReceivedText] = useState<string | null>(null);
+  // Trạng thái nút copy văn bản đã nhận (hiện "đã copy" tạm thời).
   const [copiedText, setCopiedText] = useState(false);
+  // Các file Enhanced đã nhận xong (có bytes + sha256) để lưu/zip.
   const [receivedFiles, setReceivedFiles] = useState<ReceivedEnhancedFile[]>([]);
+  // Manifest Enhanced gốc (metadata thư mục, tổng file/byte).
   const [receivedManifest, setReceivedManifest] = useState<FolderManifest | null>(null);
+  // Thống kê IndexedDB resume cache để hiển thị và cho phép xóa.
   const [cacheSummary, setCacheSummary] = useState<ResumeCacheSummary>({
     totalChunks: 0,
     totalBytes: 0,
     sessions: [],
   });
 
+  // ===== REFS: hủy phiên và quản lý QR scanner native =====
+  // AbortController của phiên nhận đang chạy.
   const abortRef = useRef<AbortController | null>(null);
+  // Module BarcodeScanner native (Capacitor ML Kit) khi đang quét QR.
   const qrScannerRef = useRef<AndroidBarcodeScannerModule["BarcodeScanner"] | null>(null);
+  // Listener sự kiện "barcodesScanned" cần remove khi đóng scanner.
   const qrScannerListenerRef = useRef<PluginListenerHandle | null>(null);
+  // Cờ chống xử lý nhiều lần kết quả quét (chỉ nhận barcode đầu tiên hợp lệ).
   const qrScanResultHandledRef = useRef(false);
+  // Trạng thái UI overlay scanner và cờ đang khởi động scanner.
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [qrScanStarting, setQrScanStarting] = useState(false);
 
+  // Cờ phụ thuộc hồ sơ relay: local-lab hay public.
   const isLocalProfile = isLocalLabProfile(relayProfile);
+  // Chỉ thiết bị có native direct TCP (app Android) mới hỗ trợ quét QR native.
   const supportsNativeQrScan = hasNativeDirectTcp();
 
+  // Dừng QR scanner native: remove listener, stopScan (bỏ qua lỗi đóng), gỡ class overlay
+  // khỏi html/body và reset trạng thái UI scanner.
   const stopQrScanner = useCallback(async () => {
     const listener = qrScannerListenerRef.current;
     const scanner = qrScannerRef.current;
@@ -430,13 +488,17 @@ export function ReceiveView({
     setQrScanStarting(false);
   }, []);
 
+  // Bắt đầu quét QR native: import động module, xin quyền camera, đăng ký listener,
+  // mở overlay rồi startScan camera sau. Khi có kết quả -> dừng scanner, trích Codephrase/mode.
   const handleScanQr = async () => {
+    // Chống gọi trùng khi đang khởi động hoặc scanner đã mở.
     if (!supportsNativeQrScan || qrScanStarting || qrScannerOpen) return;
     setErrorText(null);
     setSuccessText(null);
     setQrScanStarting(true);
 
     try {
+      // Bước 1: Nạp module quét mã native và xin quyền camera.
       const scannerModule = await import("@capacitor-mlkit/barcode-scanning");
       const permission = await scannerModule.BarcodeScanner.requestPermissions();
       if (permission.camera !== "granted") {
@@ -445,6 +507,7 @@ export function ReceiveView({
         return;
       }
 
+      // Bước 2: Đăng ký listener nhận kết quả; chỉ xử lý barcode hợp lệ đầu tiên.
       qrScanResultHandledRef.current = false;
       qrScannerRef.current = scannerModule.BarcodeScanner;
       qrScannerListenerRef.current = await scannerModule.BarcodeScanner.addListener(
@@ -454,6 +517,7 @@ export function ReceiveView({
           const scannedValue = barcodes.find((barcode) => barcode.rawValue?.trim())?.rawValue?.trim();
           if (!scannedValue) return;
 
+          // Đánh dấu đã xử lý -> dừng scanner -> trích mã và điền vào form.
           qrScanResultHandledRef.current = true;
           void stopQrScanner().then(() => {
             const scannedPayload = extractCodephraseFromQr(scannedValue);
@@ -468,6 +532,7 @@ export function ReceiveView({
         },
       );
 
+      // Bước 3: Bật overlay UI, chờ 2 animation frame để layout ổn định rồi mới startScan.
       document.documentElement.classList.add("cf-android-qr-scanning");
       document.body.classList.add("cf-android-qr-scanning");
       setQrScannerOpen(true);
@@ -475,6 +540,7 @@ export function ReceiveView({
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       });
 
+      // Bước 4: Quét QR camera sau; nếu lỗi thì dọn scanner và báo lỗi.
       await scannerModule.BarcodeScanner.startScan({
         formats: [scannerModule.BarcodeFormat.QrCode],
         lensFacing: scannerModule.LensFacing.Back,
@@ -486,6 +552,7 @@ export function ReceiveView({
     }
   };
 
+  // Cleanup khi unmount: gỡ class overlay và remove listener/stopScan nếu scanner còn mở.
   useEffect(() => () => {
     document.documentElement.classList.remove("cf-android-qr-scanning");
     document.body.classList.remove("cf-android-qr-scanning");
@@ -493,6 +560,7 @@ export function ReceiveView({
     void qrScannerRef.current?.stopScan();
   }, []);
 
+  // Khi có prefillCode (từ link/QR ở view khác): điền codephrase, mode và xóa prefill.
   useEffect(() => {
     if (prefillCode) {
       setCodephrase(sanitizeCodephraseInput(prefillCode));
@@ -501,20 +569,26 @@ export function ReceiveView({
     }
   }, [prefillCode, prefillMode, onClearPrefill]);
 
+  // Đọc lại thống kê resume cache trong IndexedDB.
   const refreshCacheSummary = async () => {
     const summary = await getResumeCacheSummary();
     setCacheSummary(summary);
   };
 
+  // Nạp thống kê cache lần đầu khi mount.
   useEffect(() => {
     void refreshCacheSummary();
   }, []);
 
+  // Xóa toàn bộ resume cache rồi làm mới thống kê hiển thị.
   const handleClearCache = async () => {
     await clearResumeCache();
     await refreshCacheSummary();
   };
 
+  // Hủy phiên nhận đang chạy:
+  // - Reject (resolve false) mọi offer đang chờ để protocol không tiếp tục chờ người dùng.
+  // - Abort controller gốc, nhả busy và cập nhật trạng thái "đã hủy".
   const handleCancel = useCallback(() => {
     pendingStdOffer?.resolve(false);
     pendingEnhOffer?.resolve(false);
@@ -525,6 +599,7 @@ export function ReceiveView({
     setStatusText(t.receive.cancelledStatus);
   }, [pendingStdOffer, pendingEnhOffer, t.receive.cancelledStatus]);
 
+  // Sao chép văn bản đã nhận vào clipboard và hiện trạng thái "đã copy" 1.8 giây.
   const handleCopyReceivedText = async () => {
     if (receivedText === null) return;
     try {
@@ -536,6 +611,7 @@ export function ReceiveView({
     }
   };
 
+  // Phím tắt Escape để hủy phiên nhận khi đang busy.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && busy) {
@@ -546,29 +622,46 @@ export function ReceiveView({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [busy, handleCancel]);
 
+  // ============================================================================
+  // handleStartReceive: Điểm vào chính khi người dùng bấm "Kết nối" / Enter / quét QR.
+  // Chịu trách nhiệm:
+  //  - Reset toàn bộ trạng thái/kết quả phiên trước (progress, file, text, manifest...).
+  //  - Validate Codephrase và cấu hình relay.
+  //  - Phân nhánh Standard (receiveFiles, XXH64) hoặc Enhanced (receiveEnhancedTransfer).
+  //  - Xử lý offer/accept/refuse, chọn đích lưu file (DownloadDestination/TextDestination),
+  //    lưu lịch sử và dọn dẹp trong finally.
+  // ============================================================================
   const handleStartReceive = async () => {
+    // ---------- PHẦN 1: Reset toàn bộ trạng thái phiên trước ----------
     setErrorText(null);
     setSuccessText(null);
     setStdProgress(null);
     setEnhProgress(null);
     setOfferedFiles(null);
+    // Tracker mới cho phép đo tốc độ/ETA riêng của phiên này.
     metricsTrackerRef.current = new RollingMetricsTracker();
     setMetrics({ speedBps: 0, etaSeconds: null, isStalled: false });
     setReceivedText(null);
     setReceivedFiles([]);
     setReceivedManifest(null);
 
+    // ---------- PHẦN 2: Validate Codephrase ----------
     const secret = codephrase.trim();
     if (!isCodephrase(secret)) {
       setErrorText(t.receive.invalidCodeError);
       return;
     }
 
+    // ---------- PHẦN 3: Tạo AbortController và bật busy ----------
     const controller = new AbortController();
     abortRef.current = controller;
     setBusy(true);
 
+    // ============================================================================
+    // NHÁNH A: STANDARD MODE (croc gốc, kiểm tra XXH64, 1 relay)
+    // ============================================================================
     if (mode === "standard") {
+      // Bước A1: Standard Mode yêu cầu bridge + danh sách relay công cộng.
       if (!bridgeConfig || bridgeConfig.relayAddresses.length === 0) {
         setErrorText(publicRelayUnavailableMessage(locale));
         setBusy(false);
@@ -578,6 +671,14 @@ export function ReceiveView({
       try {
         const bridgeURL = bridgeWsURL("/ws");
 
+        // Bước A2: Gọi receiveFiles - kết nối bridge/relay, chờ offer từ máy gửi.
+        // Các callback:
+        //  - onStatus: cập nhật dòng trạng thái.
+        //  - onProgress: cập nhật stdProgress + metrics tốc độ/ETA.
+        //  - onOffer: hiển thị preview offer và chờ người dùng Accept/Reject:
+        //      * Trả về false -> từ chối (refuse) offer, protocol dừng.
+        //      * Accepted + kind "text" -> TextDestination (gom văn bản vào receivedText).
+        //      * Accepted + kind "files" -> DownloadDestination (trình duyệt tải file về thư mục Downloads).
         const offer = await receiveFiles({
           secret,
           settings: {
@@ -596,12 +697,15 @@ export function ReceiveView({
               }
             },
             onOffer: async (incomingOffer) => {
+              // Lưu offer để UI render khối xác nhận; Promise resolve khi người dùng bấm nút.
               setOfferedFiles(incomingOffer.files);
               const accepted = await new Promise<boolean>((resolve) => {
                 setPendingStdOffer({ offer: incomingOffer, resolve });
               });
               setPendingStdOffer(null);
+              // Người dùng từ chối -> không trả destination, protocol từ chối offer.
               if (!accepted) return false;
+              // Chọn đích lưu: text hiển thị trong app, file tải xuống qua trình duyệt.
               if (incomingOffer.kind === "text") {
                 return new TextDestination((txt) => setReceivedText(txt));
               }
@@ -610,6 +714,7 @@ export function ReceiveView({
           },
         });
 
+        // Bước A3: Nhận xong -> ghi lịch sử (XXH64) và hiển thị thông báo thành công.
         appendTransferHistory({
           direction: "receive",
           mode: "standard",
@@ -634,10 +739,12 @@ export function ReceiveView({
             : `${t.receive.standardFilesPrefix} ${offer.files.length} ${t.receive.filesUnit} (${formatBytes(offer.totalSize)}).`,
         );
       } catch (err) {
+        // Bỏ qua AbortError; lỗi khác hiển thị thông báo.
         if (!(err instanceof DOMException && err.name === "AbortError")) {
           setErrorText(err instanceof Error ? err.message : String(err));
         }
       } finally {
+        // Dọn dẹp: nhả busy, xóa offer treo và AbortController.
         setBusy(false);
         setPendingStdOffer(null);
         abortRef.current = null;
@@ -645,6 +752,9 @@ export function ReceiveView({
       return;
     }
 
+    // ============================================================================
+    // NHÁNH B: ENHANCED MODE RECEIVE (Folder Manifest + SHA-256 + Dual-Relay)
+    // ============================================================================
     // Enhanced Mode Receive:
     // Chuẩn bị ngữ cảnh Relay (cấu hình Public Croc Relays hoặc Local Dual-Relay Lab cùng cặp RTT Alpha/Beta)
     // trước khi mở kênh nhận. Máy nhận có thể khởi động trước máy gửi: endpoint sẽ phát `peer_count` khi
@@ -652,6 +762,7 @@ export function ReceiveView({
     // `dualRelayAccepted` giúp hai đầu thống nhất chạy Dual-Relay Transfer hay thu gọn về 1 kênh Relay Alpha.
     try {
       const wsDualUrl = bridgeWsURL("/ws-dual");
+      // Bước B1: Chuẩn bị ngữ cảnh relay (phân giải cặp Alpha/Beta + RTT + cấu hình public relay).
       const relayContext = await prepareEnhancedRelayContext({
         codephrase: secret,
         relayProfile,
@@ -661,6 +772,14 @@ export function ReceiveView({
       });
       // Nạp cặp RTT Alpha/Beta đã đo/phân giải để truyền xuống StreamInspectorDrawer khi hiển thị.
       setStreamPairRtts(relayContext.streamPairRtts);
+
+      // Bước B2: Gọi receiveEnhancedTransfer - nhận offer manifest (onManifestOffer), chờ Accept/Reject,
+      // sau đó nhận chunk theo kế hoạch resume (bỏ qua chunk đã cache) và kiểm tra SHA-256.
+      // Callbacks:
+      //  - onStatus: trạng thái hiện tại.
+      //  - onProgress: cập nhật enhProgress + metrics tốc độ/ETA.
+      //  - onManifestOffer: lưu manifest + resumePlan vào state để UI hiển thị xác nhận;
+      //    Promise resolve true = accept, false = refuse; finally luôn xóa offer treo.
       const res = await receiveEnhancedTransfer({
         codephrase: secret,
         dualRelay,
@@ -681,10 +800,13 @@ export function ReceiveView({
           }).finally(() => setPendingEnhOffer(null)),
       });
 
+      // Bước B3: Nhận xong -> lưu file/manifest vào state để người dùng tải/zip/lưu thư mục.
       setReceivedFiles(res.files);
       setReceivedManifest(res.manifest);
+      // Làm mới thống kê resume cache (các chunk đã nhận có thể được ghi vào IndexedDB).
       await refreshCacheSummary();
 
+      // Bước B4: Ghi lịch sử (đánh dấu "resumed" nếu có chunk bỏ qua) + thông báo thành công.
       appendTransferHistory({
         direction: "receive",
         mode: "enhanced",
@@ -706,17 +828,23 @@ export function ReceiveView({
         `${t.receive.enhancedFilesPrefix} ${res.files.length} ${t.receive.filesUnit} (${formatBytes(res.manifest.totalBytes)}). ${res.resumePlan.skippedChunks.length} ${t.receive.skippedChunksSuffix}`,
       );
     } catch (err) {
+      // Bỏ qua AbortError; lỗi khác hiển thị. Vẫn refresh cache summary vì có thể đã lưu một phần chunk.
       if (!(err instanceof DOMException && err.name === "AbortError")) {
         setErrorText(err instanceof Error ? err.message : String(err));
       }
       await refreshCacheSummary();
     } finally {
+      // Dọn dẹp: nhả busy, xóa offer Enhanced treo và AbortController.
       setBusy(false);
       setPendingEnhOffer(null);
       abortRef.current = null;
     }
   };
 
+  // Tính % tiến độ tổng:
+  // - Standard: totalBytes / totalSize (byte đã nhận).
+  // - Enhanced: completedChunks / totalChunks (theo chunk hoàn tất).
+  // - Kẹp tối đa 100 để tránh vượt do sai số callback.
   const progressPercent =
     mode === "standard" && stdProgress && stdProgress.totalSize > 0
       ? Math.min(100, Math.round((stdProgress.totalBytes / stdProgress.totalSize) * 100))
@@ -724,6 +852,9 @@ export function ReceiveView({
         ? Math.min(100, Math.round((enhProgress.completedChunks / enhProgress.totalChunks) * 100))
         : 0;
 
+  // Danh sách tiến độ từng file cho thanh progress chi tiết (chỉ khi có >1 file):
+  // - Standard: suy ra từ offeredFiles + stdProgress (fileIndex/fileBytes).
+  // - Enhanced: ưu tiên enhProgress.fileProgress; nếu chưa có thì dựng placeholder từ manifest đang chờ accept.
   const fileProgressList = useMemo<FileProgress[]>(() => {
     if (mode === "standard") {
       if (!offeredFiles || offeredFiles.length <= 1 || !stdProgress) return [];
@@ -751,6 +882,7 @@ export function ReceiveView({
 
   return (
     <div className="space-y-5">
+      {/* Overlay quét QR native Android (render qua portal vào body); hiển thị khi qrScannerOpen. */}
       {qrScannerOpen && typeof document !== "undefined" && createPortal(
         <div
           className="cf-android-qr-scanner-overlay fixed inset-0 z-[100] flex flex-col items-center justify-between bg-black/20 px-5 py-[max(1.25rem,env(safe-area-inset-top))] text-white"
@@ -809,6 +941,7 @@ export function ReceiveView({
           onChangeRelayProfile={onChangeRelayProfile}
         />
 
+        {/* Khối nhập Codephrase + nút quét QR (chỉ mobile native) + nút Kết nối/Hủy + tùy chọn Dual-Relay (Enhanced). */}
         <FlowWaveSurface
           activity={busy ? "active" : "idle"}
           badgeIcon={<Inbox className="h-5 w-5" aria-hidden="true" />}
@@ -890,7 +1023,8 @@ export function ReceiveView({
           )}
         </FlowWaveSurface>
 
-        {/* Standard Mode Offer Preview */}
+        {/* Standard Mode Offer Preview: hiển thị thông tin offer máy gửi chào;
+            Accept -> resolve(true), Reject -> resolve(false) (protocol sẽ refuse). */}
         {pendingStdOffer && (
           <div className="mt-4 rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4">
             <h3 className="text-sm font-semibold text-[var(--cf-text)] tabular-nums">
@@ -926,7 +1060,8 @@ export function ReceiveView({
           </div>
         )}
 
-        {/* Enhanced Mode Manifest & Resume Offer Preview */}
+        {/* Enhanced Mode Manifest & Resume Offer Preview: hiển thị tổng file, số chunk có thể
+            resume/bỏ qua và dữ liệu còn phải nhận; Accept/Reject quyết định tiếp tục hay từ chối. */}
         {pendingEnhOffer && (
           <div className="mt-4 rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4">
             <h3 className="text-sm font-semibold text-[var(--cf-text)] tabular-nums">
@@ -973,7 +1108,8 @@ export function ReceiveView({
           </div>
         )}
 
-        {/* Progress / Status */}
+        {/* Khu vực phản hồi trực tiếp: trạng thái, metrics (tốc độ/ETA/stalled), progress tổng,
+            StreamInspectorDrawer (Enhanced), tiến độ từng file và lỗi/thành công. */}
         {(busy || statusText || errorText || successText) && (
           <div className="mt-4 space-y-3 border-t border-[var(--cf-border)] pt-4">
             {/* Primary Calm Telemetry */}
@@ -1098,7 +1234,7 @@ export function ReceiveView({
           </div>
         )}
 
-        {/* Received Text Display (never auto-downloaded) */}
+        {/* Văn bản nhận được ở Standard Mode: chỉ hiển thị, không tự tải xuống; có nút copy. */}
         {receivedText !== null && (
           <div className="mt-4 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-4">
             <div className="mb-2 flex items-center justify-between gap-2">
@@ -1120,13 +1256,17 @@ export function ReceiveView({
           </div>
         )}
 
-        {/* Received Enhanced Files Ready to Save */}
+        {/* Đích lưu file Enhanced: đóng gói Zip toàn bộ, lưu vào thư mục chọn qua File System Access API,
+            hoặc tải lẻ từng file; FolderTree hiển thị cấu trúc thư mục gốc. */}
         {receivedFiles.length > 0 && (() => {
+          // Có manifest hoặc >1 file thì coi là gói thư mục/nhiều file -> cho phép tải Zip/lưu thư mục.
           const isFolderOrMultiple = Boolean(receivedManifest) || receivedFiles.length > 1;
+          // Chỉ trình duyệt hỗ trợ showDirectoryPicker (Chromium) mới hiện nút lưu vào thư mục.
           const isDirectoryPickerSupported =
             typeof window !== "undefined" &&
             typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === "function";
 
+          // Đóng gói toàn bộ file đã nhận thành 1 file Zip và kích hoạt tải xuống.
           const handleDownloadZip = () => {
             const entries: ZipEntry[] = receivedFiles.map((file) => ({
               path: file.relativePath,
@@ -1138,6 +1278,8 @@ export function ReceiveView({
             downloadZipArchive(zipName, entries);
           };
 
+          // Lưu trực tiếp các file vào thư mục người dùng chọn (giữ nguyên cấu trúc relativePath).
+          // Nếu người dùng đóng hộp thoại chọn thư mục (AbortError) thì bỏ qua, không báo lỗi.
           const handleDirectorySave = async () => {
             try {
               const picker = (
@@ -1194,6 +1336,7 @@ export function ReceiveView({
                       {t.receive.saveFolderBtn}
                     </button>
                   )}
+                  {/* Tải lẻ từng file đã nhận về thư mục Downloads của trình duyệt. */}
                   <button
                     type="button"
                     onClick={() => {
@@ -1218,7 +1361,7 @@ export function ReceiveView({
         })()}
       </section>
 
-      {/* IndexedDB Resume Cache Manager */}
+      {/* Quản lý resume cache trong IndexedDB: xem tổng chunk/byte/phiên, làm mới hoặc xóa cache. */}
       <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
