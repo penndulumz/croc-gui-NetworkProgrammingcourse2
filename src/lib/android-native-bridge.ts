@@ -2,6 +2,8 @@ export interface AndroidNativeBridge {
   connect(connectionId: string, host: string, port: number): void;
   send(connectionId: string, base64Data: string): void;
   close(connectionId: string): void;
+  enableFlowControl?(connectionId: string): void;
+  ackData?(connectionId: string, byteCount: number): void;
   saveFile?(filename: string, mimeType: string, base64Data: string): string;
   beginSaveStream?(streamId: string, filename: string, mimeType: string): string;
   writeSaveStream?(streamId: string, offset: number, base64Data: string): string;

@@ -36,6 +36,7 @@ import java.util.concurrent.Executors;
 /** Native Android TCP transport used only by the Capacitor APK. */
 public final class CrocDirectTcpBridge {
     private static final int CONNECT_TIMEOUT_MS = 15_000;
+    private static final int MAX_IN_FLIGHT_BYTES = 2 * 1024 * 1024;
     private static final Set<String> ALLOWED_HOSTS = new HashSet<>(Arrays.asList(
         "1.getcroc.com",
         "2.getcroc.com",
@@ -66,6 +67,22 @@ public final class CrocDirectTcpBridge {
     }
 
     @JavascriptInterface
+    public void enableFlowControl(String connectionId) {
+        Connection connection = connections.get(connectionId);
+        if (connection != null) connection.flowControlEnabled = true;
+    }
+
+    @JavascriptInterface
+    public void ackData(String connectionId, int byteCount) {
+        Connection connection = connections.get(connectionId);
+        if (connection == null || byteCount <= 0) return;
+        synchronized (connection.flowLock) {
+            connection.inFlightBytes = Math.max(0, connection.inFlightBytes - byteCount);
+            connection.flowLock.notifyAll();
+        }
+    }
+
+    @JavascriptInterface
     public void send(String connectionId, String base64Data) {
         Connection connection = connections.get(connectionId);
         if (connection == null || connection.socket == null || base64Data == null) {
@@ -93,6 +110,9 @@ public final class CrocDirectTcpBridge {
         Connection connection = connections.remove(connectionId);
         if (connection != null) {
             connection.closed = true;
+            synchronized (connection.flowLock) {
+                connection.flowLock.notifyAll();
+            }
             closeSocket(connection);
             connection.writer.shutdownNow();
         }
@@ -356,8 +376,17 @@ public final class CrocDirectTcpBridge {
             int count;
             while (!connection.closed && (count = input.read(buffer)) != -1) {
                 if (count == 0) continue;
+                if (connection.flowControlEnabled) {
+                    synchronized (connection.flowLock) {
+                        while (!connection.closed && connection.inFlightBytes >= MAX_IN_FLIGHT_BYTES) {
+                            connection.flowLock.wait(250);
+                        }
+                        if (connection.closed) break;
+                        connection.inFlightBytes += count;
+                    }
+                }
                 byte[] data = Arrays.copyOf(buffer, count);
-                emit(connection.id, "data", Base64.encodeToString(data, Base64.NO_WRAP), null);
+                emit(connection.id, "data", Base64.encodeToString(data, Base64.NO_WRAP), null, count);
             }
             closeSocket(connection);
             connections.remove(connection.id, connection);
@@ -377,6 +406,9 @@ public final class CrocDirectTcpBridge {
     private void fail(Connection connection, String message) {
         if (connection.closed) return;
         connection.closed = true;
+        synchronized (connection.flowLock) {
+            connection.flowLock.notifyAll();
+        }
         connections.remove(connection.id, connection);
         closeSocket(connection);
         connection.writer.shutdownNow();
@@ -393,12 +425,17 @@ public final class CrocDirectTcpBridge {
     }
 
     private void emit(String connectionId, String type, String data, String error) {
+        emit(connectionId, type, data, error, 0);
+    }
+
+    private void emit(String connectionId, String type, String data, String error, int byteCount) {
         try {
             JSONObject event = new JSONObject();
             event.put("connectionId", connectionId);
             event.put("type", type);
             if (data != null) event.put("data", data);
             if (error != null) event.put("error", error);
+            if (byteCount > 0) event.put("byteCount", byteCount);
             String quoted = JSONObject.quote(event.toString());
             webView.post(() -> webView.evaluateJavascript(
                 "window.__crocDirectTcpEvent && window.__crocDirectTcpEvent(" + quoted + ");",
@@ -412,9 +449,12 @@ public final class CrocDirectTcpBridge {
     private static final class Connection {
         final String id;
         final Object writeLock = new Object();
+        final Object flowLock = new Object();
         final ExecutorService writer = Executors.newSingleThreadExecutor();
         volatile Socket socket;
         volatile boolean closed;
+        volatile boolean flowControlEnabled;
+        int inFlightBytes;
 
         Connection(String id) {
             this.id = id;

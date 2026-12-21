@@ -14,6 +14,7 @@ interface NativeTcpEvent {
   type: "open" | "data" | "sent" | "error" | "close";
   data?: string;
   error?: string;
+  byteCount?: number;
 }
 
 declare global {
@@ -93,6 +94,7 @@ class NativeTcpWebSocket extends EventTarget {
   private closeEmitted = false;
   private pendingSendBytes = 0;
   private pendingSendSizes: number[] = [];
+  private flowControlActive = false;
 
   get bufferedAmount(): number {
     return this.pendingSendBytes;
@@ -115,6 +117,10 @@ class NativeTcpWebSocket extends EventTarget {
     }
     try {
       bridge.connect(this.id, this.host, this.port);
+      if (bridge.enableFlowControl && bridge.ackData) {
+        bridge.enableFlowControl(this.id);
+        this.flowControlActive = true;
+      }
     } catch (error) {
       this.fail(error instanceof Error ? error.message : String(error));
     }
@@ -159,7 +165,14 @@ class NativeTcpWebSocket extends EventTarget {
     }
     if (event.type === "data") {
       if (this.readyState === NativeTcpWebSocket.OPEN && event.data) {
-        this.dispatchEvent(new MessageEvent("message", { data: fromBase64(event.data) }));
+        const data = fromBase64(event.data);
+        try {
+          this.dispatchEvent(new MessageEvent("message", { data }));
+        } finally {
+          if (this.flowControlActive && this.readyState === NativeTcpWebSocket.OPEN) {
+            window.CrocDirectTcp?.ackData?.(this.id, event.byteCount ?? data.byteLength);
+          }
+        }
       }
       return;
     }
