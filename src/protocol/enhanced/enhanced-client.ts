@@ -31,6 +31,38 @@ import {
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
+/**
+ * Định dạng danh sách chỉ số Chunk (ví dụ: `#0, #2, #4, #6`) để in vào log chứng minh chia chẵn/lẻ.
+ */
+function formatChunkIndexList(indices: number[], maxItems = 12): string {
+  if (indices.length === 0) return "không có";
+  if (indices.length <= maxItems) {
+    return indices.map((i) => `#${i}`).join(", ");
+  }
+  const headCount = Math.max(4, maxItems - 2);
+  const head = indices
+    .slice(0, headCount)
+    .map((i) => `#${i}`)
+    .join(", ");
+  const tail = indices
+    .slice(-2)
+    .map((i) => `#${i}`)
+    .join(", ");
+  return `${head}, …, ${tail} (${indices.length} chunk)`;
+}
+
+/**
+ * Quyết định có ghi log chi tiết cho từng Chunk hay không:
+ * - Luôn ghi mọi Chunk khi tổng số Chunk cần truyền <= 64 hoặc khi Chunk là Failover.
+ * - Với tệp rất lớn (> 64 Chunk), ghi 24 Chunk đầu, 4 Chunk cuối và lấy mẫu đều để không tràn bộ đệm log.
+ */
+function shouldLogChunkDetail(seqNum: number, totalToTransfer: number, rerouted: boolean): boolean {
+  if (rerouted || totalToTransfer <= 64) return true;
+  if (seqNum <= 24 || seqNum > totalToTransfer - 4) return true;
+  const stride = Math.max(2, Math.ceil(totalToTransfer / 30));
+  return seqNum % stride === 0;
+}
+
 export interface WebSocketLike {
   readonly readyState: number;
   binaryType: string;
@@ -1016,7 +1048,7 @@ export async function sendEnhancedTransfer(options: {
           mode: "enhanced",
           relay: "beta",
           title: "Failover kích hoạt: Relay Alpha mất kết nối!",
-          detail: `${reason} · Chuyển hướng tự động ${rerouted.length} chunk chẵn còn lại sang Relay Beta`,
+          detail: `${reason} · Chuyển hướng tự động ${rerouted.length} chunk chẵn còn lại [${formatChunkIndexList(rerouted)}] sang Relay Beta`,
         });
       }
       onStatus?.(`Relay Alpha ngắt kết nối — đang tự động Failover ${rerouted.length} chunk sang Relay Beta…`);
@@ -1038,7 +1070,7 @@ export async function sendEnhancedTransfer(options: {
         mode: "enhanced",
         relay: "alpha",
         title: "Failover kích hoạt: Relay Beta mất kết nối!",
-        detail: `${reason} · Chuyển hướng tự động ${rerouted.length} chunk lẻ còn lại sang Relay Alpha`,
+        detail: `${reason} · Chuyển hướng tự động ${rerouted.length} chunk lẻ còn lại [${formatChunkIndexList(rerouted)}] sang Relay Alpha`,
       });
     }
     onStatus?.(`Relay Beta ngắt kết nối — đang tự động Failover ${rerouted.length} chunk sang Relay Alpha…`);
@@ -1408,6 +1440,31 @@ export async function sendEnhancedTransfer(options: {
       scheduler.triggerBetaFailover();
     }
 
+    if (emitInspector && missingIndices.length > 0) {
+      if (effectiveDualRelay) {
+        const plannedEven = missingIndices.filter((idx) => idx % 2 === 0);
+        const plannedOdd = missingIndices.filter((idx) => idx % 2 !== 0);
+        protocolEventBus.logEvent({
+          kind: "relay",
+          mode: "enhanced",
+          title: `Lập lịch Dual-Relay: Alpha (chẵn) ${plannedEven.length} chunk · Beta (lẻ) ${plannedOdd.length} chunk`,
+          detail: `Alpha [index % 2 = 0]: ${formatChunkIndexList(plannedEven)} · Beta [index % 2 = 1]: ${formatChunkIndexList(plannedOdd)}`,
+        });
+      } else {
+        protocolEventBus.logEvent({
+          kind: "relay",
+          mode: "enhanced",
+          relay: singleLane,
+          title: `Lập lịch 1 kênh Relay ${singleLane === "alpha" ? "Alpha" : "Beta"}: ${missingIndices.length} chunk`,
+          detail: `Danh sách chunk: ${formatChunkIndexList(missingIndices)}`,
+        });
+      }
+    }
+
+    const alphaDeliveredIndices: number[] = [];
+    const betaDeliveredIndices: number[] = [];
+    let sentChunkSeq = 0;
+
     const chunkLookup = new Map<number, ManifestChunkDescriptor>();
     for (const c of manifest.chunks) {
       chunkLookup.set(c.globalIndex, c);
@@ -1448,6 +1505,8 @@ export async function sendEnhancedTransfer(options: {
             lastLaneAckAt[payload.lane] = now;
             const newlyDelivered = scheduler.markDelivered(payload.globalIndex, payload.lane);
             if (newlyDelivered) {
+              if (payload.lane === "alpha") alphaDeliveredIndices.push(payload.globalIndex);
+              else betaDeliveredIndices.push(payload.globalIndex);
               const desc = chunkLookup.get(payload.globalIndex);
               if (desc) bytesTransferred += desc.size;
               if (emitInspector) {
@@ -1472,6 +1531,8 @@ export async function sendEnhancedTransfer(options: {
             // Đối soát các Chunk chưa kịp nhận `chunk-ack` trên lane chậm hơn khi `complete` tới trước
             const finalized = scheduler.markRemainingDelivered();
             for (const item of finalized) {
+              if (item.activeLane === "alpha") alphaDeliveredIndices.push(item.globalIndex);
+              else betaDeliveredIndices.push(item.globalIndex);
               const desc = chunkLookup.get(item.globalIndex);
               if (desc) bytesTransferred += desc.size;
               if (emitInspector) {
@@ -1591,12 +1652,28 @@ export async function sendEnhancedTransfer(options: {
           throw new Error(`Kênh Relay ${lane} bị ngắt kết nối`);
         }
 
+        sentChunkSeq += 1;
         if (emitInspector) {
           protocolEventBus.updateChunkState(
             desc.globalIndex,
             scheduledChunk.rerouted ? "failover" : lane,
             lane,
           );
+          if (shouldLogChunkDetail(sentChunkSeq, missingIndices.length, scheduledChunk.rerouted)) {
+            const parityLabel = desc.globalIndex % 2 === 0 ? "Chẵn" : "Lẻ";
+            const laneLabel = lane === "alpha" ? "Relay Alpha" : "Relay Beta";
+            protocolEventBus.logEvent({
+              kind: "chunk",
+              mode: "enhanced",
+              relay: lane,
+              chunkIndex: desc.globalIndex,
+              bytes: desc.size,
+              title: scheduledChunk.rerouted
+                ? `Gửi Chunk #${desc.globalIndex} (${parityLabel} · Failover) → ${laneLabel}`
+                : `Gửi Chunk #${desc.globalIndex} (${parityLabel}) → ${laneLabel}`,
+              detail: `index % 2 = ${desc.globalIndex % 2} · ${desc.filePath} · ${desc.size.toLocaleString()} B · SHA-256 ${desc.sha256.slice(0, 12)}…`,
+            });
+          }
         }
 
         const encryptedFrame = await encryptPayload(keys.aesKey, {
@@ -1668,10 +1745,12 @@ export async function sendEnhancedTransfer(options: {
 
     const finalSnap = scheduler.getSnapshot();
     if (emitInspector) {
+      alphaDeliveredIndices.sort((a, b) => a - b);
+      betaDeliveredIndices.sort((a, b) => a - b);
       protocolEventBus.setPakeStep("stream", "done");
       protocolEventBus.finishSession(
         true,
-        `Hoàn tất ${manifest.totalFiles} tệp · Alpha: ${finalSnap.alphaDelivered} chunk · Beta: ${finalSnap.betaDelivered} chunk · Resume: ${skippedCount} · Failover: ${finalSnap.failoverReroutedCount}`,
+        `Hoàn tất ${manifest.totalFiles} tệp · Alpha (chẵn): ${finalSnap.alphaDelivered} chunk [${formatChunkIndexList(alphaDeliveredIndices)}] · Beta (lẻ): ${finalSnap.betaDelivered} chunk [${formatChunkIndexList(betaDeliveredIndices)}] · Resume: ${skippedCount} · Failover: ${finalSnap.failoverReroutedCount}`,
       );
     }
     onStatus?.("Đã gửi hoàn tất và xác thực SHA-256!");
@@ -2132,6 +2211,30 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     let betaReceived = 0;
     let failoverReceived = 0;
     let networkChunksReceived = 0;
+    const alphaReceivedIndices: number[] = [];
+    const betaReceivedIndices: number[] = [];
+
+    if (emitInspector && missingIndices.length > 0) {
+      if (negotiatedDual) {
+        const expectedEven = missingIndices.filter((idx) => idx % 2 === 0);
+        const expectedOdd = missingIndices.filter((idx) => idx % 2 !== 0);
+        protocolEventBus.logEvent({
+          kind: "relay",
+          mode: "enhanced",
+          title: `Chờ nhận Dual-Relay: Alpha (chẵn) ${expectedEven.length} chunk · Beta (lẻ) ${expectedOdd.length} chunk`,
+          detail: `Alpha [index % 2 = 0]: ${formatChunkIndexList(expectedEven)} · Beta [index % 2 = 1]: ${formatChunkIndexList(expectedOdd)}`,
+        });
+      } else {
+        const onlyLane = activeLanes[0] ?? "alpha";
+        protocolEventBus.logEvent({
+          kind: "relay",
+          mode: "enhanced",
+          relay: onlyLane,
+          title: `Chờ nhận 1 kênh Relay ${onlyLane === "alpha" ? "Alpha" : "Beta"}: ${missingIndices.length} chunk`,
+          detail: `Danh sách chunk: ${formatChunkIndexList(missingIndices)}`,
+        });
+      }
+    }
 
     onStatus?.(
       missingIndices.length === 0
@@ -2180,8 +2283,13 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
       bytesReceived += bytes.byteLength;
       networkChunksReceived += 1;
 
-      if (payload.lane === "alpha") alphaReceived += 1;
-      else betaReceived += 1;
+      if (payload.lane === "alpha") {
+        alphaReceived += 1;
+        alphaReceivedIndices.push(desc.globalIndex);
+      } else {
+        betaReceived += 1;
+        betaReceivedIndices.push(desc.globalIndex);
+      }
       if (payload.rerouted) failoverReceived += 1;
 
       // Persist immediately to Resume Cache so any disconnect preserves progress
@@ -2209,6 +2317,21 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
           payload.rerouted ? "failover" : "verified",
           payload.rerouted ? "failover" : payload.lane,
         );
+        if (shouldLogChunkDetail(networkChunksReceived, missingIndices.length, payload.rerouted)) {
+          const parityLabel = desc.globalIndex % 2 === 0 ? "Chẵn" : "Lẻ";
+          const laneLabel = next.lane === "alpha" ? "Relay Alpha" : "Relay Beta";
+          protocolEventBus.logEvent({
+            kind: "chunk",
+            mode: "enhanced",
+            relay: next.lane,
+            chunkIndex: desc.globalIndex,
+            bytes: bytes.byteLength,
+            title: payload.rerouted
+              ? `Nhận Chunk #${desc.globalIndex} (${parityLabel} · Failover) ← ${laneLabel}`
+              : `Nhận Chunk #${desc.globalIndex} (${parityLabel}) ← ${laneLabel}`,
+            detail: `index % 2 = ${desc.globalIndex % 2} · ${desc.filePath} · ${bytes.byteLength.toLocaleString()} B · SHA-256 OK (${actualHash.slice(0, 12)}…)`,
+          });
+        }
         const elapsedSec = Math.max(0.05, (Date.now() - startedAt) / 1000);
         protocolEventBus.recordThroughput(
           bytesReceived,
@@ -2311,10 +2434,12 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     ]);
 
     if (emitInspector) {
+      alphaReceivedIndices.sort((a, b) => a - b);
+      betaReceivedIndices.sort((a, b) => a - b);
       protocolEventBus.setPakeStep("stream", "done");
       protocolEventBus.finishSession(
         true,
-        `Đã nhận & xác thực SHA-256 toàn bộ ${outputFiles.length} tệp (${manifest.totalBytes.toLocaleString()} bytes)`,
+        `Đã nhận & xác thực SHA-256 ${outputFiles.length} tệp (${manifest.totalBytes.toLocaleString()} bytes) · Alpha (chẵn): ${alphaReceived} chunk [${formatChunkIndexList(alphaReceivedIndices)}] · Beta (lẻ): ${betaReceived} chunk [${formatChunkIndexList(betaReceivedIndices)}] · Resume: ${resumePlan.skippedChunks.length} · Failover: ${failoverReceived}`,
       );
     }
     onStatus?.("Đã nhận và xác thực SHA-256 thành công!");

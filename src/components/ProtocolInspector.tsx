@@ -129,10 +129,10 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
           }),
           "",
           `## 2. ${t.inspector.eventLog}`,
-          ...snap.events.map(
-            (ev) =>
-              `- \`${formatTimeShort(ev.timestamp)}\` **[${ev.kind.toUpperCase()}]** ${getLocalizedEventTitle(ev, t)} — ${ev.detail}`,
-          ),
+          ...snap.events.map((ev) => {
+            const relayTag = ev.relay ? `[${ev.relay.toUpperCase()}]` : "";
+            return `- \`${formatTimeShort(ev.timestamp)}\` **[${ev.kind.toUpperCase()}]${relayTag}** ${getLocalizedEventTitle(ev, t)} — ${ev.detail}`;
+          }),
         ]
       : [
           "# CrocFlow Protocol Inspector Audit Log",
@@ -150,10 +150,10 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
           }),
           "",
           `## 2. ${t.inspector.eventLog}`,
-          ...snap.events.map(
-            (ev) =>
-              `- \`${formatTimeShort(ev.timestamp)}\` **[${ev.kind.toUpperCase()}]** ${getLocalizedEventTitle(ev, t)} — ${ev.detail}`,
-          ),
+          ...snap.events.map((ev) => {
+            const relayTag = ev.relay ? `[${ev.relay.toUpperCase()}]` : "";
+            return `- \`${formatTimeShort(ev.timestamp)}\` **[${ev.kind.toUpperCase()}]${relayTag}** ${getLocalizedEventTitle(ev, t)} — ${ev.detail}`;
+          }),
         ];
 
     downloadTextFile(`crocflow-inspector-${Date.now()}.md`, lines.join("\n"));
@@ -354,16 +354,28 @@ export function ProtocolInspector({ locale = "vi" }: ProtocolInspectorProps) {
               {t.inspector.eventsEmpty}
             </p>
           ) : (
-            <ul className="max-h-52 space-y-2 overflow-y-auto pr-1 text-xs">
-              {snap.events.slice(0, 20).map((ev) => (
+            <ul className="max-h-64 space-y-2 overflow-y-auto pr-1 text-xs">
+              {snap.events.slice(0, 80).map((ev) => (
                 <li
                   key={ev.id}
                   className="border-b border-[var(--cf-border)] pb-1.5 last:border-b-0"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[var(--cf-text)]">
-                      {getLocalizedEventTitle(ev, t)}
-                    </span>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {ev.relay === "alpha" && (
+                        <span className="shrink-0 rounded bg-[#0D9488]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#0D9488] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]">
+                          Alpha
+                        </span>
+                      )}
+                      {ev.relay === "beta" && (
+                        <span className="shrink-0 rounded bg-[#0284C7]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#0284C7] dark:bg-[#38BDF8]/15 dark:text-[#38BDF8]">
+                          Beta
+                        </span>
+                      )}
+                      <span className="truncate font-semibold text-[var(--cf-text)]">
+                        {getLocalizedEventTitle(ev, t)}
+                      </span>
+                    </div>
                     <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--cf-text-muted)]">
                       {formatTimeShort(ev.timestamp)}
                     </span>

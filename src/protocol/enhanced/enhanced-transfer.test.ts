@@ -14,6 +14,7 @@ import {
 import { encodeFrame, FrameDecoder } from "../croc/framing";
 import type { CrocSocket } from "../croc/transport";
 import { makeChunkCacheKey, type ManifestInputFile } from "./manifest";
+import { protocolEventBus } from "../event-bus";
 
 function createMemoryCache(): {
   adapter: ChunkCacheAdapter;
@@ -1513,6 +1514,110 @@ test("Enhanced Dual-Relay reconciles synchronous Alpha ws.close() in onManifestO
     assert.deepEqual(recvRes.files[1].bytes, files[1].bytes);
   } finally {
     ac.abort();
+    (server.httpServer as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
+    await server.close();
+  }
+});
+
+test("Protocol Inspector logs prove even chunks route via Alpha and odd chunks via Beta", async () => {
+  const server = await createCrocFlowServer({ useViteDev: false, port: 0, host: "127.0.0.1" });
+  const { port } = await server.listen(0, "127.0.0.1");
+  const baseWsUrl = `ws://127.0.0.1:${port}/ws-dual`;
+
+  try {
+    const files = makeTestFiles(false); // 112 KB / 16 KB = 7 chunks (0..6)
+    const { adapter } = createMemoryCache();
+
+    // 1. Verify sender inspector logs
+    protocolEventBus.reset();
+    const sendPromise = sendEnhancedTransfer({
+      files,
+      codephrase: "crocflow-log-parity-sender",
+      dualRelay: true,
+      chunkSize: 16 * 1024,
+      baseWsUrl,
+      wsFactory: nodeWsFactory,
+      emitInspector: true,
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    const recvPromise = receiveEnhancedTransfer({
+      codephrase: "crocflow-log-parity-sender",
+      dualRelay: true,
+      baseWsUrl,
+      wsFactory: nodeWsFactory,
+      cache: adapter,
+      emitInspector: false,
+    });
+    await Promise.all([sendPromise, recvPromise]);
+
+    const senderSnap = protocolEventBus.getSnapshot();
+    const senderChunkEvents = senderSnap.events.filter((e) => e.kind === "chunk");
+    assert.equal(senderChunkEvents.length, 7);
+    for (const ev of senderChunkEvents) {
+      assert.equal(typeof ev.chunkIndex, "number");
+      if (ev.chunkIndex! % 2 === 0) {
+        assert.equal(ev.relay, "alpha");
+        assert.match(ev.title, /Chẵn.*Relay Alpha/);
+        assert.match(ev.detail, /index % 2 = 0/);
+      } else {
+        assert.equal(ev.relay, "beta");
+        assert.match(ev.title, /Lẻ.*Relay Beta/);
+        assert.match(ev.detail, /index % 2 = 1/);
+      }
+    }
+    const senderScheduleEv = senderSnap.events.find((e) => e.title.includes("Lập lịch Dual-Relay"));
+    assert.ok(senderScheduleEv, "Expected Dual-Relay scheduling log on sender");
+    assert.match(senderScheduleEv.detail, /#0, #2, #4, #6/);
+    assert.match(senderScheduleEv.detail, /#1, #3, #5/);
+    const senderCompleteEv = senderSnap.events.find((e) => e.kind === "complete");
+    assert.ok(senderCompleteEv);
+    assert.match(senderCompleteEv.detail, /Alpha \(chẵn\): 4 chunk \[#0, #2, #4, #6\]/);
+    assert.match(senderCompleteEv.detail, /Beta \(lẻ\): 3 chunk \[#1, #3, #5\]/);
+
+    // 2. Verify receiver inspector logs
+    protocolEventBus.reset();
+    const { adapter: adapter2 } = createMemoryCache();
+    const sendPromise2 = sendEnhancedTransfer({
+      files,
+      codephrase: "crocflow-log-parity-receiver",
+      dualRelay: true,
+      chunkSize: 16 * 1024,
+      baseWsUrl,
+      wsFactory: nodeWsFactory,
+      emitInspector: false,
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    const recvPromise2 = receiveEnhancedTransfer({
+      codephrase: "crocflow-log-parity-receiver",
+      dualRelay: true,
+      baseWsUrl,
+      wsFactory: nodeWsFactory,
+      cache: adapter2,
+      emitInspector: true,
+    });
+    await Promise.all([sendPromise2, recvPromise2]);
+
+    const recvSnap = protocolEventBus.getSnapshot();
+    const recvChunkEvents = recvSnap.events.filter((e) => e.kind === "chunk");
+    assert.equal(recvChunkEvents.length, 7);
+    for (const ev of recvChunkEvents) {
+      assert.equal(typeof ev.chunkIndex, "number");
+      if (ev.chunkIndex! % 2 === 0) {
+        assert.equal(ev.relay, "alpha");
+        assert.match(ev.title, /Chẵn.*Relay Alpha/);
+        assert.match(ev.detail, /index % 2 = 0/);
+      } else {
+        assert.equal(ev.relay, "beta");
+        assert.match(ev.title, /Lẻ.*Relay Beta/);
+        assert.match(ev.detail, /index % 2 = 1/);
+      }
+    }
+    const recvCompleteEv = recvSnap.events.find((e) => e.kind === "complete");
+    assert.ok(recvCompleteEv);
+    assert.match(recvCompleteEv.detail, /Alpha \(chẵn\): 4 chunk \[#0, #2, #4, #6\]/);
+    assert.match(recvCompleteEv.detail, /Beta \(lẻ\): 3 chunk \[#1, #3, #5\]/);
+  } finally {
+    protocolEventBus.reset();
     (server.httpServer as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
     await server.close();
   }

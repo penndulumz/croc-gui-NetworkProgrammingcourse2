@@ -210,7 +210,7 @@ class ProtocolEventBus {
       id: `evt-${++this.seq}`,
       timestamp: Date.now(),
     };
-    this.state.events = [entry, ...this.state.events].slice(0, 120);
+    this.state.events = [entry, ...this.state.events].slice(0, 250);
     this.emit();
   }
 
