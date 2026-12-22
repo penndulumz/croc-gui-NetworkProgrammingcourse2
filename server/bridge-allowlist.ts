@@ -15,6 +15,10 @@
  * 1. Resolves targets via server-configured integer indices (`relay=0..3`), never raw client hostnames.
  * 2. Restricts ports strictly to known Croc relay ports (9009-9017).
  * 3. Enforces RFC 1918 and cloud metadata blocklists.
+ *
+ * The policy these rules implement is recorded in
+ * `docs/adr/0009-ssrf-private-relay-policy.md`; change that decision before
+ * relaxing any rule here.
  */
 
 export interface BridgeConfig {

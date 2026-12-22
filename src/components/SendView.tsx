@@ -45,13 +45,13 @@ import {
 } from "../lib/metrics";
 import {
   customRelayAddress,
-  customRelayNotAllowedMessage,
   findFastestRelay,
   isLocalLabProfile,
   loadCustomRelays,
   loadRelayLatencies,
   probePublicRelays,
   relayHintFromSelection,
+  relayHintRejectionMessage,
   resolveRelaySelection,
   type CustomRelayConfig,
   type RelayHint,
@@ -180,7 +180,11 @@ export function SendView({
   // fall back to a public relay at index 0.
   const relayNotAllowedMessage =
     relaySelection.relayHintApplied && !relaySelection.relayHintAllowed
-      ? customRelayNotAllowedMessage(locale, relaySelection.relayAddresses[0] ?? "")
+      ? relayHintRejectionMessage(
+          locale,
+          relaySelection.relayAddresses[0] ?? "",
+          relaySelection.relayHintRejection ?? { reason: "not-allowlisted" },
+        )
       : null;
 
   const customRelayOptions = useMemo(
@@ -451,6 +455,7 @@ export function SendView({
             relayPassword: relaySelection.relayPassword,
             storeAPI: "",
             relayIndexes: relaySelection.relayIndexes,
+            hostEmbeddedRelay: bridgeConfig?.hostEmbeddedRelay === true,
           },
           signal: controller.signal,
           callbacks: {

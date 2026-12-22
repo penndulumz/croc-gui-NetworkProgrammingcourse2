@@ -6,6 +6,12 @@ interface CrocRuntimeConfig {
   localDualRelayURL?: string;
   relayAddresses?: string[];
   relayPassword?: string;
+  /**
+   * True when `relayAddresses` is the LAN Host's embedded Croc relay. It is
+   * advertised on loopback and is reachable only through the host's Bridge
+   * Server, so native direct TCP must not be used for it.
+   */
+  embeddedRelay?: boolean;
 }
 
 declare global {

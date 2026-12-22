@@ -1,6 +1,13 @@
 import { bridgeHttpURL, bridgeWsURL, deriveBridgeURL } from "./bridge-origin";
-import { hasNativeDirectTcp, probeNativeRelay } from "../protocol/croc/native-tcp";
-import { isValidRelayHostSyntax } from "../protocol/croc/relay-allowlist";
+import {
+  hasNativeDirectTcp,
+  isNativeRelayTargetAllowed,
+  probeNativeRelay,
+} from "../protocol/croc/native-tcp";
+import {
+  isValidRelayHostSyntax,
+  normalizeRelayHost,
+} from "../protocol/croc/relay-allowlist";
 
 export type RelayProfileMode = "public" | "local-lab" | "local-dual" | "lan-host";
 
@@ -16,14 +23,6 @@ export function isLocalLabProfile(profile?: RelayProfileMode | null): boolean {
 /** True for the LAN Host profile, whose Standard Mode runs over the embedded Croc relay. */
 export function isLanHostProfile(profile?: RelayProfileMode | null): boolean {
   return profile === "lan-host";
-}
-
-/**
- * Standard Mode through the LAN Host uses the embedded Croc-wire relay, so the
- * "Standard still opens public relay sockets" warning must not be shown.
- */
-export function standardModeUsesEmbeddedRelay(profile?: RelayProfileMode | null): boolean {
-  return isLanHostProfile(profile);
 }
 
 export interface RelayNodeEntry {
@@ -454,6 +453,15 @@ export async function pingRelayNode(
 
   if (node.kind === "custom") {
     if (hasNativeDirectTcp()) {
+      if (!isNativeRelayTargetAllowed(node.address, node.port)) {
+        return {
+          ok: false,
+          rttMs: null,
+          error: relayHintRejectionMessage(options?.locale ?? "vi", node.address, {
+            reason: "not-saved",
+          }),
+        };
+      }
       try {
         return { ok: true, rttMs: await probeNativeRelay(node.address) };
       } catch (error) {
@@ -472,7 +480,12 @@ export async function pingRelayNode(
       return {
         ok: false,
         rttMs: null,
-        error: customRelayNotAllowedMessage(options?.locale ?? "vi", node.address),
+        error: relayHintRejectionMessage(options?.locale ?? "vi", node.address, {
+          reason: resolved.reason,
+          ...(resolved.reason === "port-mismatch"
+            ? { configuredPorts: resolved.configuredPorts }
+            : {}),
+        } as RelayHintRejection),
       };
     }
     const res = await fetch(
@@ -515,22 +528,16 @@ export async function pingRelayNode(
   };
 }
 
-function normalizeRelayHost(host: string): string {
-  return host
-    .trim()
-    .toLowerCase()
-    .replace(/^\[|\]$/g, "")
-    .replace(/\.$/, "");
-}
-
 export type CustomRelayResolution =
   | { ok: true; index: number; address: string }
-  | { ok: false; reason: "not-allowlisted" };
+  | { ok: false; reason: "not-allowlisted" }
+  | { ok: false; reason: "port-mismatch"; configuredPorts: string[] };
 
 /**
  * Ánh xạ một Custom Relay (`host:port`) về chỉ số trong danh sách relay mà Bridge Server
  * thực sự cho phép. Đây là ranh giới SSRF: client chỉ được chọn trong danh sách máy chủ,
- * không bao giờ gửi host tùy ý lên server.
+ * không bao giờ gửi host tùy ý lên server. Một host khớp nhưng khác cổng vẫn bị từ chối:
+ * cổng client gửi lên không được thay thế cổng quản trị viên đã cấu hình.
  */
 export function resolveCustomRelayIndex(params: {
   relay: { host: string; port: string };
@@ -538,17 +545,17 @@ export function resolveCustomRelayIndex(params: {
 }): CustomRelayResolution {
   const host = normalizeRelayHost(params.relay.host);
   const port = params.relay.port.trim();
-  let hostOnlyMatch = -1;
+  const configuredPorts: string[] = [];
   for (let index = 0; index < params.relayAddresses.length; index += 1) {
     const address = params.relayAddresses[index];
     const addressHost = normalizeRelayHost(extractRelayHost(address));
     if (addressHost !== host) continue;
     const addressPort = address.slice(address.lastIndexOf(":") + 1);
     if (addressPort === port) return { ok: true, index, address };
-    if (hostOnlyMatch < 0) hostOnlyMatch = index;
+    if (!configuredPorts.includes(addressPort)) configuredPorts.push(addressPort);
   }
-  if (hostOnlyMatch >= 0) {
-    return { ok: true, index: hostOnlyMatch, address: customRelayAddress({ host, port }) };
+  if (configuredPorts.length > 0) {
+    return { ok: false, reason: "port-mismatch", configuredPorts };
   }
   return { ok: false, reason: "not-allowlisted" };
 }
@@ -561,6 +568,34 @@ export function customRelayNotAllowedMessage(locale: "vi" | "en", address: strin
   return `Relay ${address} chưa nằm trong danh sách Bridge Server cho phép. Quản trị viên cần thêm host vào CROC_PRIVATE_RELAY_HOSTS (với host LAN/nội bộ) hoặc CROC_RELAY_HOSTS rồi khởi động lại máy chủ.`;
 }
 
+/** Why a Relay Hint cannot be used by the session that received it. */
+export type RelayHintRejection =
+  | { reason: "not-allowlisted" }
+  | { reason: "not-saved" }
+  | { reason: "port-mismatch"; configuredPorts: string[] };
+
+/** Actionable warning shown when a Relay Hint is rejected. */
+export function relayHintRejectionMessage(
+  locale: "vi" | "en",
+  address: string,
+  rejection: RelayHintRejection,
+): string {
+  if (rejection.reason === "not-saved") {
+    if (locale === "en") {
+      return `Relay ${address} is not saved on this device. Add it in the Relays tab first, then retry this transfer.`;
+    }
+    return `Relay ${address} chưa được lưu trên thiết bị này. Hãy thêm relay trong tab Relay rồi thử lại phiên truyền.`;
+  }
+  if (rejection.reason === "port-mismatch") {
+    const ports = rejection.configuredPorts.join(", ");
+    if (locale === "en") {
+      return `Relay ${address} is not allowed: the Bridge Server allows this host only on port ${ports}. Select that port, or ask the operator to allow this one.`;
+    }
+    return `Relay ${address} không được phép: Bridge Server chỉ cho phép host này ở cổng ${ports}. Hãy chọn cổng đó hoặc đề nghị quản trị viên mở cổng này.`;
+  }
+  return customRelayNotAllowedMessage(locale, address);
+}
+
 export interface RelaySelectionResult {
   /** Relay Node list the session dials (collapsed to the hinted relay when one is selected). */
   relayAddresses: string[];
@@ -569,8 +604,10 @@ export interface RelaySelectionResult {
   /** Bridge Server allowlist index for each entry in `relayAddresses`. */
   relayIndexes: number[];
   relayHintIndex: number | null;
-  /** False when the hinted relay is not allowlisted by the Bridge Server (web/PWA only). */
+  /** False when the hinted relay cannot be dialled by this session's transport. */
   relayHintAllowed: boolean;
+  /** Why the hint was rejected; present only when `relayHintAllowed` is false. */
+  relayHintRejection?: RelayHintRejection;
 }
 
 /**
@@ -582,7 +619,9 @@ export interface RelaySelectionResult {
  *   index so `/ws?relay=<idx>&port=<port>` dials the right TCP host.
  * - A hinted relay outside the server allowlist is reported (`relayHintAllowed: false`)
  *   instead of silently dialling whatever sits at index 0.
- * - `directTcp` (Android native TCP) dials the hinted address itself and needs no allowlist.
+ * - `directTcp` (Android native TCP) dials the hinted address itself, but only
+ *   when the native allowlist already contains it (the public pool, or a Custom
+ *   Relay the user saved on this device); otherwise the hint is rejected.
  */
 export function resolveRelaySelection(params: {
   relayHint?: RelayHint | null;
@@ -604,13 +643,15 @@ export function resolveRelaySelection(params: {
   const hintedPassword = relayHint.password.trim() ? relayHint.password : relayPassword;
   const address = customRelayAddress(relayHint);
   if (directTcp) {
+    const allowed = isNativeRelayTargetAllowed(address, relayHint.port);
     return {
       relayAddresses: [address],
       relayPassword: hintedPassword,
       relayHintApplied: true,
       relayIndexes: [],
       relayHintIndex: null,
-      relayHintAllowed: true,
+      relayHintAllowed: allowed,
+      ...(allowed ? {} : { relayHintRejection: { reason: "not-saved" as const } }),
     };
   }
   const resolved = resolveCustomRelayIndex({ relay: relayHint, relayAddresses });
@@ -621,6 +662,16 @@ export function resolveRelaySelection(params: {
     relayIndexes: resolved.ok ? [resolved.index] : [],
     relayHintIndex: resolved.ok ? resolved.index : null,
     relayHintAllowed: resolved.ok,
+    ...(resolved.ok
+      ? {}
+      : {
+          relayHintRejection: {
+            reason: resolved.reason,
+            ...(resolved.reason === "port-mismatch"
+              ? { configuredPorts: resolved.configuredPorts }
+              : {}),
+          } as RelayHintRejection,
+        }),
   };
 }
 

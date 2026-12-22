@@ -9,7 +9,6 @@ import { AppDocsHubView } from "./components/AppDocsHubView";
 import { ProtocolInspector } from "./components/ProtocolInspector";
 import { OfflineIndicator, PWAInstallButton } from "./components/PWAInstallButton";
 import {
-  ensureRuntimeConfig,
   extractBridgePublicConfig,
   fetchBridgeHealth,
   fetchBridgeStatus,
@@ -145,9 +144,9 @@ export const App: React.FC = () => {
 
   const loadBridge = useCallback(async (signal?: AbortSignal) => {
     try {
-      await ensureRuntimeConfig(signal);
-      // A same-origin page already has `/config.js` from startup, but the LAN
-      // Host start/stop changes the advertised relay list at runtime.
+      // Re-read the runtime config from the active Bridge Server: a same-origin
+      // page already has `/config.js` from startup, but starting or stopping a
+      // LAN Host changes the advertised relay list at runtime.
       await refreshRuntimeConfig(signal);
       const [healthy, status, lanHost] = await Promise.all([
         fetchBridgeHealth(signal),

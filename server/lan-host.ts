@@ -7,6 +7,7 @@ import path from "node:path";
 import type { Duplex } from "node:stream";
 import selfsigned from "selfsigned";
 import type { LanHostStatus } from "../src/lib/lan-host.ts";
+import { EMPTY_LAN_HOST_STATUS } from "../src/lib/lan-host.ts";
 import { PUBLIC_CROC_DEFAULT_PASS } from "./bridge-allowlist.ts";
 import { CrocRelay, DEFAULT_CROC_RELAY_PORTS } from "./croc-relay.ts";
 
@@ -51,19 +52,9 @@ export interface ResolvedLanHostOptions {
 
 export const DEFAULT_LAN_HOST_PORT = 3443;
 
-const EMPTY_STATUS: LanHostStatus = {
-  running: false,
-  joinUrl: null,
-  addresses: [],
-  port: null,
-  host: null,
-  certFingerprint: null,
-  relay: null,
-};
-
 /** Snapshot used while the LAN Host is off (and in runtime config before it starts). */
 export function emptyLanHostStatus(): LanHostStatus {
-  return { ...EMPTY_STATUS, addresses: [] };
+  return { ...EMPTY_LAN_HOST_STATUS, addresses: [] };
 }
 
 export function resolveLanHostOptions(input?: LanHostServerOptions): ResolvedLanHostOptions {
@@ -316,7 +307,7 @@ export class LanHostController {
   private server: https.Server | null = null;
   private relay: CrocRelay | null = null;
   private sockets = new Set<Duplex>();
-  private status: LanHostStatus = { ...EMPTY_STATUS, addresses: [] };
+  private status: LanHostStatus = emptyLanHostStatus();
   private starting: Promise<LanHostStatus> | null = null;
 
   constructor(config: LanHostControllerConfig) {
@@ -369,7 +360,7 @@ export class LanHostController {
     const relay = this.relay;
     this.server = null;
     this.relay = null;
-    this.status = { ...EMPTY_STATUS, addresses: [] };
+    this.status = emptyLanHostStatus();
     if (server) {
       for (const socket of this.sockets) socket.destroy();
       this.sockets.clear();
@@ -473,7 +464,7 @@ export class LanHostController {
       await relay?.stop();
       this.relay = null;
       const message = describeLanHostStartError(error, options.port);
-      this.status = { ...EMPTY_STATUS, addresses: [], error: message };
+      this.status = { ...emptyLanHostStatus(), error: message };
       log?.(`[lan-host] failed to start: ${message}`);
       throw error;
     }
