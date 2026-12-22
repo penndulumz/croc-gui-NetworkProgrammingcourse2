@@ -9,13 +9,26 @@ import {
   type ResumePlan,
 } from "./manifest";
 import { DualRelayScheduler, type RelayLane } from "./dual-relay-scheduler";
-import { clearResumeCache, loadVerifiedChunkMap, saveVerifiedChunk } from "./resume-cache";
+import {
+  clearResumeCache,
+  loadVerifiedChunk,
+  loadVerifiedChunkKeys,
+  loadVerifiedChunkMap,
+  saveVerifiedChunk,
+} from "./resume-cache";
 import { protocolEventBus } from "../event-bus";
 import { calculateManifestFileProgress, type FileProgress } from "../../lib/metrics";
 import { bridgeWsURL } from "../../lib/bridge-origin";
 import { publicRelayUnavailableMessage } from "../../lib/bridge-client";
 import { relayIndex } from "../croc/codephrase";
 import { randomBytes } from "../croc/bytes";
+import {
+  abortAndroidDownloadStream,
+  beginAndroidDownloadStream,
+  finishAndroidDownloadStream,
+  hasAndroidStreamingFileSaver,
+  writeAndroidDownloadStream,
+} from "../../lib/android-native-bridge";
 import { confirmPeerKey, derivePeerKeys } from "../croc/key";
 import { Pake } from "../croc/pake";
 import { connectRelay, controlPort } from "../croc/relay";
@@ -69,7 +82,7 @@ export interface WebSocketLike {
   onopen: ((ev: unknown) => void) | null;
   onmessage: ((ev: { data: unknown }) => void) | null;
   onerror: ((ev: unknown) => void) | null;
-  onclose: ((ev: unknown) => void) | null;
+  onclose: ((ev: { reason?: string; code?: number; wasClean?: boolean }) => void) | null;
   send(data: string | ArrayBuffer | Uint8Array): void;
   close(code?: number, reason?: string): void;
 }
@@ -78,6 +91,8 @@ export type WebSocketFactory = (url: string) => WebSocketLike;
 
 export interface ChunkCacheAdapter {
   loadMap(): Promise<Map<string, Uint8Array>>;
+  loadKeys?(): Promise<Set<string>>;
+  loadChunk?(key: string): Promise<Uint8Array | undefined>;
   save(params: {
     sessionKey: string;
     filePath: string;
@@ -89,6 +104,8 @@ export interface ChunkCacheAdapter {
 
 const browserIndexedDbCache: ChunkCacheAdapter = {
   loadMap: () => loadVerifiedChunkMap(),
+  loadKeys: () => loadVerifiedChunkKeys(),
+  loadChunk: (key) => loadVerifiedChunk(key),
   save: (params) => saveVerifiedChunk(params),
 };
 
@@ -135,6 +152,7 @@ export interface ReceivedEnhancedFile {
   size: number;
   sha256: string;
   bytes: Uint8Array;
+  savedToDevice?: boolean;
 }
 
 export interface EnhancedSendResult {
@@ -462,7 +480,7 @@ async function openLocalWsChannel(params: {
   wsFactory: WebSocketFactory;
   onMessage: (lane: RelayLane, msg: WirePlainMessage) => void;
   onPeerCount?: (lane: RelayLane, count: number) => void;
-  onClose: (lane: RelayLane) => void;
+  onClose: (lane: RelayLane, reason?: string) => void;
   signal?: AbortSignal;
 }): Promise<RelayChannelConnection> {
   const separator = params.baseWsUrl.includes("?") ? "&" : "?";
@@ -516,7 +534,7 @@ async function openLocalWsChannel(params: {
         reject(new Error(`Không thể kết nối tới Relay ${params.lane}`));
       } else if (isOpen) {
         isOpen = false;
-        params.onClose(params.lane);
+        params.onClose(params.lane, "Relay WebSocket reported an error");
       }
     };
     ws.onmessage = (ev) => {
@@ -538,11 +556,14 @@ async function openLocalWsChannel(params: {
         // Ignore malformed non-JSON frames
       }
     };
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       const wasOpen = settled && isOpen;
       isOpen = false;
       if (wasOpen) {
-        params.onClose(params.lane);
+        params.onClose(
+          params.lane,
+          event.reason || `Relay WebSocket closed (code ${event.code}${event.wasClean ? ", clean" : ", unclean"})`,
+        );
       }
       if (!settled) {
         settled = true;
@@ -569,7 +590,7 @@ async function openPublicCrocChannel(params: {
   lane: RelayLane;
   room: string;
   onMessage: (lane: RelayLane, msg: WirePlainMessage) => void;
-  onClose: (lane: RelayLane) => void;
+  onClose: (lane: RelayLane, reason?: string) => void;
   connectFn: typeof connectRelay;
   signal?: AbortSignal;
 }): Promise<RelayChannelConnection> {
@@ -621,11 +642,11 @@ async function openPublicCrocChannel(params: {
       keepaliveTimer = undefined;
     }
   };
-  const handleSendFailure = () => {
+  const handleSendFailure = (error?: unknown) => {
     const wasAlive = conn.alive;
     conn.alive = false;
     clearKeepalive();
-    if (wasAlive) params.onClose(params.lane);
+    if (wasAlive) params.onClose(params.lane, error instanceof Error ? error.message : "Croc Relay send failed");
   };
   const conn: RelayChannelConnection = {
     lane: params.lane,
@@ -668,14 +689,18 @@ async function openPublicCrocChannel(params: {
           // Ignore malformed non-JSON frame without dropping a healthy relay socket
         }
       }
-    } catch {
+    } catch (error) {
       // Socket closed or frame error
+      const wasAlive = conn.alive;
+      conn.alive = false;
+      clearKeepalive();
+      if (wasAlive) params.onClose(params.lane, error instanceof Error ? error.message : String(error));
     } finally {
       const wasAlive = conn.alive;
       conn.alive = false;
       clearKeepalive();
       if (wasAlive) {
-        params.onClose(params.lane);
+        params.onClose(params.lane, "Croc Relay receive loop ended");
       }
     }
   })();
@@ -702,7 +727,7 @@ async function openEnhancedChannels(params: {
   publicConnectRelay?: typeof connectRelay;
   onMessage: (lane: RelayLane, msg: WirePlainMessage) => void;
   onPeerCount?: (lane: RelayLane, count: number) => void;
-  onClose: (lane: RelayLane) => void;
+  onClose: (lane: RelayLane, reason?: string) => void;
   signal: AbortSignal;
 }): Promise<{
   alphaConn: RelayChannelConnection | null;
@@ -896,7 +921,7 @@ export async function filesToManifestInputs(files: File[]): Promise<ManifestInpu
   return inputs;
 }
 
-export async function sendEnhancedTransfer(options: {
+async function sendEnhancedTransferAttempt(options: {
   files: ManifestInputFile[];
   codephrase: string;
   dualRelay?: boolean;
@@ -959,6 +984,7 @@ export async function sendEnhancedTransfer(options: {
   const incoming = new AsyncMessageQueue<{ lane: RelayLane; msg: WirePlainMessage }>();
   let alphaConn: RelayChannelConnection | null = null;
   let betaConn: RelayChannelConnection | null = null;
+  const relayCloseReasons = new Map<RelayLane, string>();
   let channelsAssigned = false;
   let scheduler: DualRelayScheduler | null = null;
   let effectiveDualRelay = dualRelay;
@@ -1111,7 +1137,8 @@ export async function sendEnhancedTransfer(options: {
     const handleMessage = (lane: RelayLane, msg: WirePlainMessage) => {
       incoming.push({ lane, msg });
     };
-    const handleClose = (lane: RelayLane) => {
+    const handleClose = (lane: RelayLane, reason?: string) => {
+      if (reason) relayCloseReasons.set(lane, reason);
       if (lane === "alpha") {
         if (scheduler && effectiveDualRelay && betaConn?.alive) {
           triggerLaneFailover("alpha", "Phát hiện đóng socket trên Relay Alpha");
@@ -1131,7 +1158,9 @@ export async function sendEnhancedTransfer(options: {
       }
 
       if (!alphaConn?.alive && !betaConn?.alive) {
-        const err = new Error("Cả hai kênh Relay đều đã đóng");
+        const alphaReason = relayCloseReasons.get("alpha") ?? "không có lý do từ transport";
+        const betaReason = relayCloseReasons.get("beta") ?? "không có lý do từ transport";
+        const err = new Error(`Cả hai kênh Relay đều đã đóng (Alpha: ${alphaReason}; Beta: ${betaReason})`);
         incoming.close(err);
         wakeWorkers(err);
       }
@@ -1776,6 +1805,67 @@ export async function sendEnhancedTransfer(options: {
   }
 }
 
+const ENHANCED_RELAY_RETRY_LIMIT = 3;
+
+function isAllRelayChannelsClosed(error: unknown) {
+  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return message.includes("cả hai kênh relay") ||
+    message.includes("both relay channels") ||
+    message.includes("both relay channel") ||
+    message.includes("no active relay channel") ||
+    message.includes("không còn kênh relay hoạt động");
+}
+
+function waitForRelayRetry(delayMs: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Transfer cancelled", "AbortError"));
+      return;
+    }
+    const finish = () => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    };
+    const timer = setTimeout(finish, delayMs);
+    const abort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+      reject(new DOMException("Transfer cancelled", "AbortError"));
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+async function retryEnhancedRelayTransfer<T>(
+  operation: () => Promise<T>,
+  options: { signal?: AbortSignal; onStatus?: (status: string) => void },
+) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (
+        options.signal?.aborted ||
+        attempt >= ENHANCED_RELAY_RETRY_LIMIT ||
+        !isAllRelayChannelsClosed(error)
+      ) {
+        throw error;
+      }
+      const delayMs = attempt * 1500;
+      options.onStatus?.(
+        `Hai kênh Relay bị ngắt. Đang kết nối lại và tiếp tục từ Resume Cache sau ${Math.ceil(delayMs / 1000)} giây (${attempt}/${ENHANCED_RELAY_RETRY_LIMIT - 1})…`,
+      );
+      await waitForRelayRetry(delayMs, options.signal);
+    }
+  }
+}
+
+export async function sendEnhancedTransfer(
+  options: Parameters<typeof sendEnhancedTransferAttempt>[0],
+): Promise<EnhancedSendResult> {
+  return retryEnhancedRelayTransfer(() => sendEnhancedTransferAttempt(options), options);
+}
+
 export interface EnhancedReceiveParams {
   codephrase: string;
   dualRelay?: boolean;
@@ -1793,7 +1883,7 @@ export interface EnhancedReceiveParams {
   onProgress?: (progress: EnhancedProgress) => void;
 }
 
-export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): Promise<EnhancedReceiveResult> {
+async function receiveEnhancedTransferAttempt(options: EnhancedReceiveParams): Promise<EnhancedReceiveResult> {
   const {
     codephrase,
     dualRelay = true,
@@ -1827,6 +1917,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
   const incoming = new AsyncMessageQueue<{ lane: RelayLane; msg: WirePlainMessage }>();
   let alphaConn: RelayChannelConnection | null = null;
   let betaConn: RelayChannelConnection | null = null;
+  const relayCloseReasons = new Map<RelayLane, string>();
   let channelsAssigned = false;
   let alphaAlive = false;
   let betaAlive = false;
@@ -1842,6 +1933,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
   let cancelPakeRetry: (() => void) | undefined;
   let cancelConfirmRetry: (() => void) | undefined;
   let pakeInstance: Pake | null = null;
+  const androidSaveStreams = new Map<number, string>();
 
   const controller = new AbortController();
   const handleAbort = () => {
@@ -1882,7 +1974,8 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
         sendPakeInitFn();
       }
     };
-    const handleClose = (closedLane: RelayLane) => {
+    const handleClose = (closedLane: RelayLane, reason?: string) => {
+      if (reason) relayCloseReasons.set(closedLane, reason);
       if (closedLane === "alpha") alphaAlive = false;
       else betaAlive = false;
 
@@ -1891,7 +1984,9 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
       }
 
       if (!alphaConn?.alive && !betaConn?.alive) {
-        incoming.close(new Error("Cả hai kênh Relay đã đóng kết nối"));
+        const alphaReason = relayCloseReasons.get("alpha") ?? "không có lý do từ transport";
+        const betaReason = relayCloseReasons.get("beta") ?? "không có lý do từ transport";
+        incoming.close(new Error(`Cả hai kênh Relay đã đóng kết nối (Alpha: ${alphaReason}; Beta: ${betaReason})`));
         return;
       }
 
@@ -2149,8 +2244,11 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     }
 
     // Check IndexedDB Resume Cache
-    const cachedMap = await cache.loadMap();
-    const knownKeys = new Set(cachedMap.keys());
+    const androidStreaming = hasAndroidStreamingFileSaver();
+    const cachedMap = androidStreaming && cache.loadKeys && cache.loadChunk
+      ? undefined
+      : await cache.loadMap();
+    const knownKeys = cachedMap ? new Set(cachedMap.keys()) : await cache.loadKeys!();
     const resumePlan = computeResumePlan(manifest, knownKeys);
 
     if (onManifestOffer) {
@@ -2167,11 +2265,27 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     }
 
     const chunkBuffers = new Map<number, Uint8Array>();
+    if (androidStreaming) {
+      for (const fileEntry of manifest.files) {
+        const streamId = crypto.randomUUID();
+        beginAndroidDownloadStream(streamId, fileEntry.name, fileEntry.mimeType);
+        androidSaveStreams.set(fileEntry.fileIndex, streamId);
+      }
+    }
+    const receivedIndices = new Set<number>();
     for (const skipped of resumePlan.skippedChunks) {
       const key = makeChunkCacheKey(skipped.filePath, skipped.chunkIndexInFile, skipped.sha256);
-      const cachedData = cachedMap.get(key);
+      const cachedData = cachedMap?.get(key) ?? await cache.loadChunk?.(key);
       if (cachedData) {
-        chunkBuffers.set(skipped.globalIndex, cachedData);
+        if (androidStreaming) {
+          const descriptor = manifest.chunks.find((chunk) => chunk.globalIndex === skipped.globalIndex);
+          const streamId = androidSaveStreams.get(skipped.fileIndex);
+          if (!descriptor || !streamId) throw new Error("Không tìm thấy thông tin chunk đã lưu để tiếp tục tải");
+          writeAndroidDownloadStream(streamId, descriptor.offset, cachedData);
+        } else {
+          chunkBuffers.set(skipped.globalIndex, cachedData);
+        }
+        receivedIndices.add(skipped.globalIndex);
         if (emitInspector) {
           protocolEventBus.updateChunkState(skipped.globalIndex, "resumed", "resumed");
         }
@@ -2179,8 +2293,9 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     }
 
     const missingIndices = manifest.chunks
-      .filter((c) => !chunkBuffers.has(c.globalIndex))
+      .filter((c) => !receivedIndices.has(c.globalIndex))
       .map((c) => c.globalIndex);
+    cachedMap?.clear();
 
     if (pendingLaneDownNotifications.size > 0) {
       await Promise.allSettled([...pendingLaneDownNotifications]);
@@ -2242,7 +2357,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
         : `Đang nhận ${missingIndices.length} chunk còn thiếu (đã bỏ qua ${resumePlan.skippedChunks.length} chunk từ Resume Cache)…`,
     );
 
-    while (chunkBuffers.size < manifest.totalChunks) {
+    while (receivedIndices.size < manifest.totalChunks) {
       if (controller.signal.aborted) {
         throw new DOMException("Đã hủy nhận dữ liệu", "AbortError");
       }
@@ -2257,7 +2372,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
       const desc = chunkLookup.get(payload.globalIndex);
       if (!desc) continue;
 
-      if (chunkBuffers.has(desc.globalIndex)) {
+      if (receivedIndices.has(desc.globalIndex)) {
         // Phát lại `chunk-ack` nếu nhận trùng Chunk (thường xảy ra khi ACK cũ rơi mất lúc Failover)
         // để giải phóng cửa sổ in-flight và tránh làm kẹt worker phía máy gửi.
         sendControlMsg(
@@ -2279,7 +2394,14 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
         );
       }
 
-      chunkBuffers.set(desc.globalIndex, bytes);
+      if (androidStreaming) {
+        const streamId = androidSaveStreams.get(desc.fileIndex);
+        if (!streamId) throw new Error(`Không có luồng lưu Android cho ${desc.filePath}`);
+        writeAndroidDownloadStream(streamId, desc.offset, bytes);
+      } else {
+        chunkBuffers.set(desc.globalIndex, bytes);
+      }
+      receivedIndices.add(desc.globalIndex);
       bytesReceived += bytes.byteLength;
       networkChunksReceived += 1;
 
@@ -2341,7 +2463,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
       }
 
       const elapsedSec = Math.max(0.05, (Date.now() - startedAt) / 1000);
-      const completedSet = new Set<number>(chunkBuffers.keys());
+      const completedSet = new Set<number>(receivedIndices);
       for (const c of resumePlan.skippedChunks) {
         completedSet.add(c.globalIndex);
       }
@@ -2351,7 +2473,7 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
         completedSet,
       );
       onProgress?.({
-        completedChunks: chunkBuffers.size,
+        completedChunks: receivedIndices.size,
         totalChunks: manifest.totalChunks,
         bytesTransferred: bytesReceived,
         totalBytes: manifest.totalBytes,
@@ -2376,6 +2498,21 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     // Reassemble files and verify full file SHA-256
     const outputFiles: ReceivedEnhancedFile[] = [];
     for (const fileEntry of manifest.files) {
+      const streamId = androidSaveStreams.get(fileEntry.fileIndex);
+      if (streamId) {
+        finishAndroidDownloadStream(streamId, fileEntry.fileSha256);
+        androidSaveStreams.delete(fileEntry.fileIndex);
+        outputFiles.push({
+          relativePath: fileEntry.relativePath,
+          name: fileEntry.name,
+          mimeType: fileEntry.mimeType,
+          size: fileEntry.size,
+          sha256: fileEntry.fileSha256,
+          bytes: new Uint8Array(0),
+          savedToDevice: true,
+        });
+        continue;
+      }
       const fileChunks = manifest.chunks
         .filter((c) => c.fileIndex === fileEntry.fileIndex)
         .sort((a, b) => a.chunkIndexInFile - b.chunkIndexInFile);
@@ -2458,6 +2595,8 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     }
     throw err;
   } finally {
+    for (const streamId of androidSaveStreams.values()) abortAndroidDownloadStream(streamId);
+    androidSaveStreams.clear();
     cancelPakeRetry?.();
     cancelPakeRetry = undefined;
     cancelConfirmRetry?.();
@@ -2468,6 +2607,10 @@ export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): P
     alphaConn?.close();
     betaConn?.close();
   }
+}
+
+export async function receiveEnhancedTransfer(options: EnhancedReceiveParams): Promise<EnhancedReceiveResult> {
+  return retryEnhancedRelayTransfer(() => receiveEnhancedTransferAttempt(options), options);
 }
 
 /**

@@ -2,7 +2,15 @@ export interface AndroidNativeBridge {
   connect(connectionId: string, host: string, port: number): void;
   send(connectionId: string, base64Data: string): void;
   close(connectionId: string): void;
+  enableFlowControl?(connectionId: string): void;
+  ackData?(connectionId: string, byteCount: number): void;
   saveFile?(filename: string, mimeType: string, base64Data: string): string;
+  beginSaveStream?(streamId: string, filename: string, mimeType: string): string;
+  writeSaveStream?(streamId: string, offset: number, base64Data: string): string;
+  readSaveStream?(streamId: string, offset: number, length: number): string;
+  finishSaveStream?(streamId: string, expectedSha256: string): string;
+  abortSaveStream?(streamId: string): void;
+  supportsStreamingSave?(): boolean;
 }
 
 declare global {
@@ -15,6 +23,18 @@ export function hasAndroidFileSaver() {
   return typeof window !== "undefined" && typeof window.CrocDirectTcp?.saveFile === "function";
 }
 
+export function hasAndroidStreamingFileSaver() {
+  const bridge = typeof window !== "undefined" ? window.CrocDirectTcp : undefined;
+  return Boolean(
+    bridge?.beginSaveStream &&
+      bridge.writeSaveStream &&
+      bridge.readSaveStream &&
+      bridge.finishSaveStream &&
+      bridge.abortSaveStream &&
+      bridge.supportsStreamingSave?.() !== false,
+  );
+}
+
 function toBase64(bytes: Uint8Array) {
   let binary = "";
   const stride = 0x8000;
@@ -22,6 +42,52 @@ function toBase64(bytes: Uint8Array) {
     binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + stride, bytes.length)));
   }
   return btoa(binary);
+}
+
+function parseNativeSaveResult(resultJson: string) {
+  let result: { saved?: boolean; id?: string; path?: string; dataB64?: string; supported?: boolean; error?: string };
+  try {
+    result = JSON.parse(resultJson) as typeof result;
+  } catch {
+    throw new Error("Android không trả về trạng thái lưu tệp hợp lệ.");
+  }
+  if (result.supported === false) return result;
+  if (!result.saved) throw new Error(result.error || "Android không thể lưu tệp.");
+  return result;
+}
+
+export function beginAndroidDownloadStream(id: string, filename: string, mimeType: string) {
+  const bridge = window.CrocDirectTcp;
+  if (!bridge?.beginSaveStream) throw new Error("APK chưa hỗ trợ ghi tệp theo luồng. Hãy cài bản APK mới.");
+  const result = parseNativeSaveResult(bridge.beginSaveStream(id, filename, mimeType));
+  if (result.supported === false) throw new Error(result.error || "Phiên bản Android này không hỗ trợ lưu tệp.");
+}
+
+export function writeAndroidDownloadStream(id: string, offset: number, bytes: Uint8Array) {
+  const bridge = window.CrocDirectTcp;
+  if (!bridge?.writeSaveStream) throw new Error("APK chưa hỗ trợ ghi tệp theo luồng.");
+  parseNativeSaveResult(bridge.writeSaveStream(id, offset, toBase64(bytes)));
+}
+
+export function readAndroidDownloadStream(id: string, offset: number, length: number) {
+  const bridge = window.CrocDirectTcp;
+  if (!bridge?.readSaveStream) throw new Error("APK chưa hỗ trợ đọc tệp tạm theo luồng.");
+  const result = parseNativeSaveResult(bridge.readSaveStream(id, offset, length));
+  if (!result.dataB64) throw new Error("Android không trả về chunk tệp tạm hợp lệ.");
+  const binary = atob(result.dataB64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+export function finishAndroidDownloadStream(id: string, expectedSha256: string) {
+  const bridge = window.CrocDirectTcp;
+  if (!bridge?.finishSaveStream) throw new Error("APK chưa hỗ trợ hoàn tất lưu tệp theo luồng.");
+  parseNativeSaveResult(bridge.finishSaveStream(id, expectedSha256));
+}
+
+export function abortAndroidDownloadStream(id: string) {
+  window.CrocDirectTcp?.abortSaveStream?.(id);
 }
 
 /** Saves a completed file to Android's public Downloads folder via MediaStore. */

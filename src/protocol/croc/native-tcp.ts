@@ -11,9 +11,10 @@ const MAX_CROC_PORT = 9017;
 
 interface NativeTcpEvent {
   connectionId: string;
-  type: "open" | "data" | "error" | "close";
+  type: "open" | "data" | "sent" | "error" | "close";
   data?: string;
   error?: string;
+  byteCount?: number;
 }
 
 declare global {
@@ -86,12 +87,18 @@ class NativeTcpWebSocket extends EventTarget {
   readonly host: string;
   readonly port: number;
   binaryType: BinaryType = "arraybuffer";
-  bufferedAmount = 0;
   extensions = "";
   protocol = "";
   url: string;
   readyState = NativeTcpWebSocket.CONNECTING;
   private closeEmitted = false;
+  private pendingSendBytes = 0;
+  private pendingSendSizes: number[] = [];
+  private flowControlActive = false;
+
+  get bufferedAmount(): number {
+    return this.pendingSendBytes;
+  }
 
   constructor(host: string, port: number) {
     super();
@@ -110,6 +117,10 @@ class NativeTcpWebSocket extends EventTarget {
     }
     try {
       bridge.connect(this.id, this.host, this.port);
+      if (bridge.enableFlowControl && bridge.ackData) {
+        bridge.enableFlowControl(this.id);
+        this.flowControlActive = true;
+      }
     } catch (error) {
       this.fail(error instanceof Error ? error.message : String(error));
     }
@@ -122,7 +133,20 @@ class NativeTcpWebSocket extends EventTarget {
     if (typeof data === "string" || data instanceof Blob) {
       throw new Error("Croc Relay transport accepts binary data only");
     }
-    window.CrocDirectTcp?.send(this.id, toBase64(data as ArrayBuffer | ArrayBufferView));
+    const byteLength = data instanceof ArrayBuffer
+      ? data.byteLength
+      : ArrayBuffer.isView(data)
+        ? data.byteLength
+        : 0;
+    this.pendingSendSizes.push(byteLength);
+    this.pendingSendBytes += byteLength;
+    try {
+      window.CrocDirectTcp?.send(this.id, toBase64(data as ArrayBuffer | ArrayBufferView));
+    } catch (error) {
+      this.pendingSendSizes.pop();
+      this.pendingSendBytes = Math.max(0, this.pendingSendBytes - byteLength);
+      throw error;
+    }
   }
 
   close(): void {
@@ -141,15 +165,34 @@ class NativeTcpWebSocket extends EventTarget {
     }
     if (event.type === "data") {
       if (this.readyState === NativeTcpWebSocket.OPEN && event.data) {
-        this.dispatchEvent(new MessageEvent("message", { data: fromBase64(event.data) }));
+        const data = fromBase64(event.data);
+        try {
+          this.dispatchEvent(new MessageEvent("message", { data }));
+        } finally {
+          if (this.flowControlActive && this.readyState === NativeTcpWebSocket.OPEN) {
+            window.CrocDirectTcp?.ackData?.(this.id, event.byteCount ?? data.byteLength);
+          }
+        }
       }
       return;
     }
+    if (event.type === "sent") {
+      const completedBytes = this.pendingSendSizes.shift() ?? 0;
+      this.pendingSendBytes = Math.max(0, this.pendingSendBytes - completedBytes);
+      return;
+    }
     if (event.type === "error") {
+      this.pendingSendSizes = [];
+      this.pendingSendBytes = 0;
       this.dispatchEvent(new ErrorEvent("error", { message: event.error ?? "Relay connection failed" }));
       return;
     }
-    this.finishClose();
+    this.pendingSendSizes = [];
+    this.pendingSendBytes = 0;
+    if (event.error) {
+      this.dispatchEvent(new ErrorEvent("error", { message: event.error }));
+    }
+    this.finishClose(event.error ?? "");
   }
 
   private fail(message: string): void {
@@ -157,12 +200,14 @@ class NativeTcpWebSocket extends EventTarget {
     this.finishClose();
   }
 
-  private finishClose(): void {
+  private finishClose(reason = ""): void {
     if (this.closeEmitted) return;
     this.closeEmitted = true;
     this.readyState = NativeTcpWebSocket.CLOSED;
+    this.pendingSendSizes = [];
+    this.pendingSendBytes = 0;
     sockets.delete(this.id);
-    this.dispatchEvent(new CloseEvent("close"));
+    this.dispatchEvent(new CloseEvent("close", { reason }));
   }
 }
 

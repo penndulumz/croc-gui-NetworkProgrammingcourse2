@@ -232,6 +232,7 @@ export interface Translations {
     savedToFolderSuffix: string;
     decryptedTextLabel: string;
     verifiedFilesHeading: string;
+    savedToDownloads: string;
     originalFolderPrefix: string;
     resumeRefreshAria: string;
     cachedChunksLabel: string;
@@ -700,6 +701,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       savedToFolderSuffix: "tệp vào thư mục đã chọn.",
       decryptedTextLabel: "Văn bản đã giải mã",
       verifiedFilesHeading: "Tệp đã ghép & kiểm tra SHA-256",
+      savedToDownloads: "Tệp đã xác minh và lưu vào thư mục Downloads trên thiết bị.",
       originalFolderPrefix: "Cấu trúc thư mục gốc:",
       resumeRefreshAria: "Làm mới Resume Cache",
       cachedChunksLabel: "Chunk đã xác thực",
@@ -1166,6 +1168,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       savedToFolderSuffix: "files directly to the chosen folder.",
       decryptedTextLabel: "Decrypted text",
       verifiedFilesHeading: "Verified & assembled files",
+      savedToDownloads: "Files verified and saved to the device's Downloads folder.",
       originalFolderPrefix: "Original folder layout:",
       resumeRefreshAria: "Refresh Resume Cache",
       cachedChunksLabel: "Verified chunks",

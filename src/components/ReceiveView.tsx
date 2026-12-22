@@ -1122,6 +1122,7 @@ export function ReceiveView({
 
         {/* Received Enhanced Files Ready to Save */}
         {receivedFiles.length > 0 && (() => {
+          const savedOnAndroid = receivedFiles.every((file) => file.savedToDevice);
           const isFolderOrMultiple = Boolean(receivedManifest) || receivedFiles.length > 1;
           const isDirectoryPickerSupported =
             typeof window !== "undefined" &&
@@ -1173,7 +1174,7 @@ export function ReceiveView({
                     </p>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                {!savedOnAndroid && <div className="flex flex-wrap items-center gap-2">
                   {isFolderOrMultiple && (
                     <button
                       type="button"
@@ -1206,13 +1207,17 @@ export function ReceiveView({
                     <Download className="h-4 w-4" aria-hidden="true" />
                     {t.receive.saveAllFilesBtn}
                   </button>
-                </div>
+                </div>}
               </div>
-              <FolderTree
-                files={receivedFiles}
-                locale={locale}
-                onDownloadFile={(file) => downloadBinaryFile(file.name, file.bytes, file.mimeType)}
-              />
+              {savedOnAndroid ? (
+                <p className="text-sm text-[var(--cf-text-muted)]">{t.receive.savedToDownloads}</p>
+              ) : (
+                <FolderTree
+                  files={receivedFiles}
+                  locale={locale}
+                  onDownloadFile={(file) => downloadBinaryFile(file.name, file.bytes, file.mimeType)}
+                />
+              )}
             </div>
           );
         })()}
