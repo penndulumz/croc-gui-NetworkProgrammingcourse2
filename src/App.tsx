@@ -23,6 +23,7 @@ import {
   type TransferHistoryEntry,
 } from "./lib/history-store";
 import {
+  loadCustomRelays,
   loadRelayProfile,
   saveRelayProfile,
   type RelayHint,
@@ -43,7 +44,7 @@ import {
   type Locale,
 } from "./lib/i18n";
 import type { NavDestinationId } from "./types/navigation";
-import { hasNativeDirectTcp } from "./protocol/croc/native-tcp";
+import { hasNativeDirectTcp, configureNativeRelayAllowlist } from "./protocol/croc/native-tcp";
 
 function readInitialQueryParams(): {
   nav: NavDestinationId;
@@ -108,6 +109,12 @@ export const App: React.FC = () => {
     applyThemeToDocument(theme);
     persistTheme(theme, window.localStorage);
   }, [theme]);
+
+  // The Android native bridge only dials the public pool until it is told which
+  // Custom Relays the user saved, so hand it the saved list at startup.
+  useEffect(() => {
+    configureNativeRelayAllowlist(loadCustomRelays());
+  }, []);
 
   useEffect(() => {
     persistLocale(locale, window.localStorage);

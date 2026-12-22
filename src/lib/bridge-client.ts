@@ -5,13 +5,15 @@ import {
   needsBridgeOrigin,
 } from "./bridge-origin";
 import { hasNativeDirectTcp } from "../protocol/croc/native-tcp";
+import {
+  CROC_RELAY_MIN_PORT,
+  PUBLIC_CROC_RELAY_HOSTS,
+} from "../protocol/croc/relay-allowlist";
 
-export const DEFAULT_PUBLIC_RELAY_ADDRESSES = [
-  "1.getcroc.com:9009",
-  "2.getcroc.com:9009",
-  "3.getcroc.com:9009",
-  "4.getcroc.com:9009",
-];
+/** Default public relay pool: the official Croc hosts on the standard control port. */
+export const DEFAULT_PUBLIC_RELAY_ADDRESSES = PUBLIC_CROC_RELAY_HOSTS.map(
+  (host) => `${host}:${CROC_RELAY_MIN_PORT}`,
+);
 
 export interface PublicRelayInfo {
   index: number;

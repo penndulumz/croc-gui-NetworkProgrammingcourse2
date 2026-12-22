@@ -2,6 +2,8 @@ export interface AndroidNativeBridge {
   connect(connectionId: string, host: string, port: number): void;
   send(connectionId: string, base64Data: string): void;
   close(connectionId: string): void;
+  /** Replaces the set of Custom Relay `host:port` targets the native bridge may dial. */
+  configureAllowedRelays?(relaysJson: string): void;
   enableFlowControl?(connectionId: string): void;
   ackData?(connectionId: string, byteCount: number): void;
   saveFile?(filename: string, mimeType: string, base64Data: string): string;
