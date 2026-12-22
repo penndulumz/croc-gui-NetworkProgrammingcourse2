@@ -1,13 +1,11 @@
 import type { AndroidNativeBridge } from "../../lib/android-native-bridge";
-
-const PUBLIC_CROC_HOSTS = new Set([
-  "1.getcroc.com",
-  "2.getcroc.com",
-  "3.getcroc.com",
-  "4.getcroc.com",
-]);
-const MIN_CROC_PORT = 9009;
-const MAX_CROC_PORT = 9017;
+import {
+  parseNativeRelayTarget,
+  validateNativeRelayAllowlist,
+  type NativeRelayAllowlistEntry,
+  type NativeRelayAllowlistResult,
+  type NativeRelayTarget,
+} from "./relay-allowlist";
 
 interface NativeTcpEvent {
   connectionId: string;
@@ -26,6 +24,54 @@ declare global {
 
 const sockets = new Map<string, NativeTcpWebSocket>();
 let connectionSequence = 0;
+/**
+ * Custom Relay targets the user configured on this device. Mirrors the native
+ * allowlist so a rejected host fails fast with the same message the Java bridge
+ * would return.
+ */
+let allowedCustomTargets: NativeRelayTarget[] = [];
+
+/**
+ * Tells the native bridge which Custom Relays the user saved. Called at startup
+ * from saved configuration and again whenever the saved list changes. The public
+ * pool stays allowed without configuration; everything else must be listed here.
+ */
+export function configureNativeRelayAllowlist(
+  relays: ReadonlyArray<NativeRelayAllowlistEntry>,
+): NativeRelayAllowlistResult {
+  const result = validateNativeRelayAllowlist(relays);
+  allowedCustomTargets = result.allowed;
+  if (typeof window !== "undefined") {
+    window.CrocDirectTcp?.configureAllowedRelays?.(JSON.stringify(result.allowed));
+  }
+  return result;
+}
+
+/** Parses the destination against the public pool plus the configured Custom Relays. */
+function parseRelayTarget(
+  address: string,
+  portOverride?: string | number,
+): { host: string; port: number } {
+  return parseNativeRelayTarget(address, portOverride, allowedCustomTargets);
+}
+
+/**
+ * True when the native direct-TCP path would accept this destination right now:
+ * a public relay, or a Custom Relay the user saved on this device on exactly its
+ * configured port. The relay manager uses it so Android reports the same
+ * rejection the native bridge would, before a transfer starts.
+ */
+export function isNativeRelayTargetAllowed(
+  address: string,
+  portOverride?: string | number,
+): boolean {
+  try {
+    parseRelayTarget(address, portOverride);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function installNativeEventHandler(): boolean {
   if (typeof window === "undefined" || !window.CrocDirectTcp) return false;
@@ -43,18 +89,6 @@ function installNativeEventHandler(): boolean {
 
 export function hasNativeDirectTcp(): boolean {
   return installNativeEventHandler();
-}
-
-function parsePublicRelay(address: string, portOverride?: string): { host: string; port: number } {
-  const match = /^([a-z0-9.-]+)(?::(\d+))?$/i.exec(address.trim());
-  if (!match) throw new Error("Invalid public Croc Relay address");
-  const host = match[1].toLowerCase();
-  const port = Number(portOverride ?? match[2] ?? MIN_CROC_PORT);
-  if (!PUBLIC_CROC_HOSTS.has(host)) throw new Error("Android direct mode supports the official public Croc Relays");
-  if (!Number.isInteger(port) || port < MIN_CROC_PORT || port > MAX_CROC_PORT) {
-    throw new Error(`Croc Relay port must be between ${MIN_CROC_PORT} and ${MAX_CROC_PORT}`);
-  }
-  return { host, port };
 }
 
 function toBase64(data: ArrayBuffer | ArrayBufferView): string {
@@ -213,16 +247,18 @@ class NativeTcpWebSocket extends EventTarget {
 
 export function connectNativeRelaySocket(address: string, port: string): WebSocket {
   if (!installNativeEventHandler()) throw new Error("Android direct TCP bridge is unavailable");
-  const target = parsePublicRelay(address, port);
+  const target = parseRelayTarget(address, port);
   const socket = new NativeTcpWebSocket(target.host, target.port);
   queueMicrotask(() => socket.open());
   return socket as unknown as WebSocket;
 }
 
 export async function probeNativeRelay(address: string, timeoutMs = 3_000): Promise<number> {
-  const target = parsePublicRelay(address);
+  if (!installNativeEventHandler()) throw new Error("Android direct TCP bridge is unavailable");
+  const target = parseRelayTarget(address);
   const started = performance.now();
-  const socket = connectNativeRelaySocket(target.host, String(target.port));
+  const socket = new NativeTcpWebSocket(target.host, target.port);
+  queueMicrotask(() => socket.open());
   let timeout = 0;
   let onOpen: EventListener | undefined;
   let onError: EventListener | undefined;
@@ -230,7 +266,7 @@ export async function probeNativeRelay(address: string, timeoutMs = 3_000): Prom
     await new Promise<void>((resolve, reject) => {
       timeout = window.setTimeout(() => reject(new Error("Relay connection timed out")), timeoutMs);
       onOpen = () => resolve();
-      onError = () => reject(new Error("Could not connect to the public Croc Relay"));
+      onError = () => reject(new Error("Could not connect to the Croc Relay"));
       socket.addEventListener("open", onOpen, { once: true });
       socket.addEventListener("error", onError, { once: true });
     });

@@ -104,6 +104,18 @@ export interface TransferSettings {
   relayAddresses: string[];
   relayPassword: string;
   storeAPI: string;
+  /**
+   * Optional Bridge Server allowlist index for each `relayAddresses` entry.
+   * A session that targets an explicitly selected Custom Relay collapses its
+   * list to that relay, so the bridge index must be looked up separately.
+   */
+  relayIndexes?: number[];
+  /**
+   * True when `relayAddresses[0]` is the LAN Host's embedded Croc relay. It is
+   * only reachable through the host's Bridge Server, so the native Android
+   * direct-TCP transport must not dial its advertised loopback address.
+   */
+  hostEmbeddedRelay?: boolean;
 }
 
 export interface FileProgress {

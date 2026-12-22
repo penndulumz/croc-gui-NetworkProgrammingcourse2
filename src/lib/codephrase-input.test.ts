@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sanitizeCodephraseInput } from "../components/ReceiveView";
+import { sanitizeCodephraseInput } from "./share-link.ts";
 
 test("sanitizeCodephraseInput strips terminal croc command prefixes", () => {
   assert.equal(sanitizeCodephraseInput("croc 4281-apple-orange"), "4281-apple-orange");

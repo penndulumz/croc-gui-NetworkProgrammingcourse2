@@ -52,6 +52,18 @@ export class FrameDecoder {
     return messages;
   }
 
+  /**
+   * Removes and returns bytes that have not formed a complete frame yet. A Croc
+   * relay uses this when a control connection turns into a raw byte stream:
+   * anything the decoder buffered after the last control frame belongs to the
+   * pipe and must not be dropped.
+   */
+  takeBuffered() {
+    const buffered = this.buffer;
+    this.buffer = new Uint8Array();
+    return buffered;
+  }
+
   // Decodes at most one frame and returns every byte after it untouched. This
   // is used when a croc control connection becomes a raw SSH byte stream; the
   // relay may coalesce the final control frame and the SSH banner in one read.

@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type Request, type Response } from "express";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
@@ -14,6 +14,16 @@ import {
   isValidRoomId,
   LocalDualRelayNode,
 } from "./server/local-dual-relay.ts";
+import {
+  authorizeLanHostControl,
+  describeLanHostStartError,
+  emptyLanHostStatus,
+  LanHostController,
+  resolveLanHostOptions,
+  watchParentExit,
+  type LanHostServerOptions,
+  type LanHostUpgradeHandler,
+} from "./server/lan-host.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,11 +34,57 @@ export const NATIVE_SHELL_ORIGINS: ReadonlySet<string> = new Set([
   "capacitor://localhost",
 ]);
 
+/** Loopback page origins: the Electron/desktop window and local dev servers. */
+const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["127.0.0.1", "::1", "[::1]", "localhost"]);
+
+export interface WebSocketOriginCheck {
+  originHeader?: string | string[];
+  hostHeader?: string | string[];
+  /** Additional origins this server answers on (LAN Host addresses). */
+  extraOrigins?: Iterable<string>;
+}
+
+/**
+ * WebSocket upgrades bypass CORS, so without an explicit Origin check any page a
+ * LAN user visits could use the host's relay endpoints as a proxy. Upgrades are
+ * allowed when they carry no Origin (CLI clients, `ws` tests, future `croc`),
+ * come from the same origin, from a native shell, from a loopback page, or from
+ * one of the host's own LAN origins. Everything else is rejected.
+ */
+export function isAllowedWebSocketOrigin(check: WebSocketOriginCheck): boolean {
+  const rawOrigin = Array.isArray(check.originHeader) ? check.originHeader[0] : check.originHeader;
+  const origin = (rawOrigin ?? "").trim();
+  if (!origin) return true;
+  if (NATIVE_SHELL_ORIGINS.has(origin)) return true;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+
+  const rawHost = Array.isArray(check.hostHeader) ? check.hostHeader[0] : check.hostHeader;
+  const requestHost = (rawHost ?? "").trim().toLowerCase();
+  if (requestHost && parsed.host.toLowerCase() === requestHost) return true;
+
+  if (LOOPBACK_HOSTNAMES.has(parsed.hostname.toLowerCase())) return true;
+
+  const normalized = origin.toLowerCase();
+  for (const allowed of check.extraOrigins ?? []) {
+    if (allowed.toLowerCase() === normalized) return true;
+  }
+  return false;
+}
+
 export interface CrocFlowServerOptions {
   port?: number;
   host?: string;
   useViteDev?: boolean;
   bridgeConfig?: BridgeConfig;
+  /** LAN Host: a second HTTPS listener that serves the same app on the LAN. */
+  lanHost?: LanHostServerOptions;
 }
 
 function measureTcpRtt(host: string, port: number, timeoutMs = 2500): Promise<{ ok: boolean; rttMs: number | null; error?: string }> {
@@ -59,7 +115,12 @@ function measureTcpRtt(host: string, port: number, timeoutMs = 2500): Promise<{ 
 
 export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) {
   const bridgeConfig = options.bridgeConfig ?? parseBridgeConfig(process.env);
+  if (bridgeConfig.configError) {
+    console.error(`[bridge] relay configuration error: ${bridgeConfig.configError}`);
+  }
   const dualRelayNode = new LocalDualRelayNode();
+  const lanHostOptions = resolveLanHostOptions(options.lanHost);
+  let lanHostController: LanHostController | null = null;
   const app = express();
 
   app.disable("x-powered-by");
@@ -90,13 +151,42 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
     next();
   });
 
+  const lanHostSnapshot = () => lanHostController?.statusSnapshot() ?? emptyLanHostStatus();
+
+  /** The embedded relay is server-owned; clients never contribute host or ports. */
+  const effectiveBridgeConfig = (): BridgeConfig => {
+    const embedded = lanHostController?.embeddedRelay() ?? null;
+    if (!embedded) return bridgeConfig;
+    return {
+      ...bridgeConfig,
+      embeddedRelay: { host: embedded.host, ports: embedded.ports },
+    };
+  };
+
   const buildRuntimeConfig = () => {
+    const embedded = lanHostController?.embeddedRelay() ?? null;
+    if (embedded) {
+      // Exactly one relay while the LAN Host is active, so Standard Mode index 0
+      // resolves to the embedded relay on every peer.
+      return {
+        bridgeURL: "/ws",
+        localDualRelayURL: "/ws-dual",
+        relayAddresses: [`${embedded.host}:${embedded.ports[0]}`],
+        relayPassword: embedded.password,
+        embeddedRelay: true,
+        configError: null,
+        lanHost: lanHostSnapshot(),
+      };
+    }
     const controlPort = bridgeConfig.allowedPorts[0] || "9009";
     return {
       bridgeURL: "/ws",
       localDualRelayURL: "/ws-dual",
       relayAddresses: bridgeConfig.relayHosts.map((host) => `${host}:${controlPort}`),
       relayPassword: bridgeConfig.relayPassword,
+      embeddedRelay: false,
+      configError: bridgeConfig.configError ?? null,
+      lanHost: lanHostSnapshot(),
     };
   };
 
@@ -111,6 +201,54 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
     res.json(buildRuntimeConfig());
   });
 
+  // Read-only LAN Host status: joined peers need to see the join address and
+  // whether the host is running. This route is deliberately public.
+  app.get("/api/lan-host", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(lanHostSnapshot());
+  });
+
+  // Start/stop are owned by the desktop shell, never by a joined peer: they
+  // require a loopback request AND the per-launch token main passes to this
+  // process. Without a token both routes answer 404, so a plain dev server keeps
+  // the old read-only behaviour.
+  const lanHostControlFailure = (req: Request, res: Response): boolean => {
+    const auth = authorizeLanHostControl({
+      remoteAddress: req.socket.remoteAddress,
+      authorization: req.headers.authorization,
+      expectedToken: lanHostOptions.controlToken,
+    });
+    if (auth.ok) return false;
+    res.setHeader("Cache-Control", "no-store");
+    res.status(auth.status).json({ ...emptyLanHostStatus(), error: auth.error });
+    return true;
+  };
+
+  app.post("/api/lan-host/start", async (req, res) => {
+    if (lanHostControlFailure(req, res)) return;
+    try {
+      const status = await lanHostController!.start();
+      res.setHeader("Cache-Control", "no-store");
+      res.json(status);
+    } catch (error) {
+      const status = lanHostController!.statusSnapshot();
+      const code = (error as { code?: unknown } | null)?.code;
+      const httpStatus = code === "EADDRINUSE" || code === "EACCES" ? 409 : 500;
+      res.setHeader("Cache-Control", "no-store");
+      res.status(httpStatus).json({
+        ...status,
+        error: status.error ?? describeLanHostStartError(error, lanHostOptions.port),
+      });
+    }
+  });
+
+  app.post("/api/lan-host/stop", async (req, res) => {
+    if (lanHostControlFailure(req, res)) return;
+    await lanHostController!.stop();
+    res.setHeader("Cache-Control", "no-store");
+    res.json(lanHostController!.statusSnapshot());
+  });
+
   app.get("/config.js", (_req, res) => {
     const runtimeConfig = buildRuntimeConfig();
     res.setHeader("Cache-Control", "no-store");
@@ -120,19 +258,34 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
   });
 
   app.get("/api/relays/status", (_req, res) => {
-    const controlPort = bridgeConfig.allowedPorts[0] || "9009";
+    const embedded = lanHostController?.embeddedRelay() ?? null;
+    const controlPort = embedded?.ports[0] ?? bridgeConfig.allowedPorts[0] ?? "9009";
+    const publicRelays = embedded
+      ? [
+          {
+            index: 0,
+            id: "lan-host-0",
+            name: "LAN Host Relay",
+            host: embedded.host,
+            port: controlPort,
+            address: `${embedded.host}:${controlPort}`,
+            kind: "public",
+          },
+        ]
+      : bridgeConfig.relayHosts.map((host, index) => ({
+          index,
+          id: `public-${index}`,
+          name: `Croc Public #${index + 1}`,
+          host,
+          port: controlPort,
+          address: `${host}:${controlPort}`,
+          kind: "public",
+        }));
     res.json({
-      publicRelays: bridgeConfig.relayHosts.map((host, index) => ({
-        index,
-        id: `public-${index}`,
-        name: `Croc Public #${index + 1}`,
-        host,
-        port: controlPort,
-        address: `${host}:${controlPort}`,
-        kind: "public",
-      })),
+      publicRelays,
       localDualRelay: dualRelayNode.getStats(),
       allowedPorts: bridgeConfig.allowedPorts,
+      configError: embedded ? null : bridgeConfig.configError ?? null,
     });
   });
 
@@ -153,8 +306,15 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
 
     if (target === "public") {
       const indexParam = String(req.query.index ?? "");
-      const defaultPort = bridgeConfig.allowedPorts[0] || "9009";
-      const resolved = resolveAllowedTarget(bridgeConfig, indexParam, defaultPort);
+      const embedded = lanHostController?.embeddedRelay() ?? null;
+      const defaultPort = embedded?.ports[0] ?? bridgeConfig.allowedPorts[0] ?? "9009";
+      // A Custom Relay can live on any allowlisted port, so clients pass the port
+      // explicitly; it is still validated against CROC_ALLOWED_PORTS below.
+      const portParam =
+        typeof req.query.port === "string" && req.query.port.trim()
+          ? req.query.port.trim()
+          : defaultPort;
+      const resolved = resolveAllowedTarget(effectiveBridgeConfig(), indexParam, portParam);
       if (!resolved.ok) {
         res.status(resolved.statusCode).json({ ok: false, error: resolved.error });
         return;
@@ -179,7 +339,19 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
   const wssBridge = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
   const wssDual = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
 
-  httpServer.on("upgrade", (req, socket, head) => {
+  const handleUpgrade: LanHostUpgradeHandler = (req, socket, head) => {
+    if (
+      !isAllowedWebSocketOrigin({
+        originHeader: req.headers.origin,
+        hostHeader: req.headers.host,
+        extraOrigins: lanHostController?.allowedOrigins() ?? [],
+      })
+    ) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\n\r\nOrigin not allowed");
+      socket.destroy();
+      return;
+    }
+
     let parsed: URL;
     try {
       parsed = new URL(req.url || "/", "http://localhost");
@@ -191,7 +363,7 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
 
     if (parsed.pathname === "/ws") {
       const target = resolveAllowedTarget(
-        bridgeConfig,
+        effectiveBridgeConfig(),
         parsed.searchParams.get("relay"),
         parsed.searchParams.get("port"),
       );
@@ -287,6 +459,15 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
     }
 
     socket.destroy();
+  };
+
+  httpServer.on("upgrade", handleUpgrade);
+
+  lanHostController = new LanHostController({
+    app,
+    onUpgrade: handleUpgrade,
+    options: lanHostOptions,
+    log: (message) => console.log(message),
   });
 
   const useViteDev = options.useViteDev ?? process.env.NODE_ENV !== "production";
@@ -325,15 +506,23 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
     app,
     httpServer,
     dualRelayNode,
+    lanHostController,
+    lanHostStatus: () => lanHostController?.statusSnapshot() ?? emptyLanHostStatus(),
+    startLanHost: () => lanHostController!.start(),
+    stopLanHost: () => lanHostController!.stop(),
     async listen(port = options.port ?? Number(process.env.PORT || 3000), host = options.host ?? "0.0.0.0") {
       await new Promise<void>((resolve) => {
         httpServer.listen(port, host, () => resolve());
       });
       const address = httpServer.address();
       const boundPort = typeof address === "object" && address ? address.port : port;
-      return { port: boundPort, host };
+      if (lanHostOptions.enabled) {
+        await lanHostController!.start();
+      }
+      return { port: boundPort, host, lanHost: lanHostController!.statusSnapshot() };
     },
     async close() {
+      await lanHostController?.stop();
       wssBridge.close();
       wssDual.close();
       if (viteServer) await viteServer.close();
@@ -348,9 +537,30 @@ const isEntrypoint =
 if (isEntrypoint) {
   const port = Number(process.env.PORT || 3000);
   createCrocFlowServer({ port, host: "0.0.0.0" })
-    .then((server) => server.listen(port, "0.0.0.0"))
-    .then(({ port: boundPort }) => {
+    .then((server) => server.listen(port, "0.0.0.0").then((result) => ({ server, result })))
+    .then(({ server, result }) => {
+      const { port: boundPort, lanHost } = result;
       console.log(`CrocFlow unified server running at http://0.0.0.0:${boundPort}`);
+      if (lanHost.running && lanHost.joinUrl) {
+        console.log(`CrocFlow LAN Host running at ${lanHost.joinUrl}`);
+      }
+      // The desktop shell spawns this process. If the shell crashes or is
+      // force-killed its kill-on-quit never runs, so watch the parent and take
+      // the LAN Host listener down with it instead of leaving the port bound.
+      const parentPid = Number(process.env.CROCFLOW_PARENT_PID ?? "");
+      if (Number.isFinite(parentPid) && parentPid > 0) {
+        watchParentExit({
+          pid: parentPid,
+          onExit: () => {
+            console.log("[lan-host] desktop shell exited, shutting down");
+            // A connected peer can keep httpServer.close() pending forever; the
+            // listener must not outlive the app either way.
+            const forceExit = setTimeout(() => process.exit(0), 3000);
+            forceExit.unref?.();
+            void server.close().finally(() => process.exit(0));
+          },
+        });
+      }
     })
     .catch((err) => {
       console.error("Failed to start CrocFlow server:", err);

@@ -88,7 +88,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
   const [roomPreview, setRoomPreview] = useState<{
     standardRoom: string;
     standardPassphrase: string;
-    standardRelaySlot: number;
+    enhancedAlphaSlot: number;
     enhancedRoom: string;
   } | null>(null);
 
@@ -137,7 +137,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
         setRoomPreview({
           standardRoom: std.room,
           standardPassphrase: std.passphrase,
-          standardRelaySlot: idx + 1,
+          enhancedAlphaSlot: idx + 1,
           enhancedRoom: enhRoom,
         });
       })
@@ -476,7 +476,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
                     <div className="flex justify-between gap-2">
                       <dt className="text-[var(--cf-text-muted)]">Relay Node:</dt>
                       <dd className="font-semibold text-[var(--cf-text)] tabular-nums">
-                        #{roomPreview.standardRelaySlot}.getcroc.com:9009
+                        #1.getcroc.com:9009
                       </dd>
                     </div>
                   </dl>
@@ -511,7 +511,7 @@ export function AppDocsHubView({ locale = "vi" }: AppDocsHubViewProps) {
                     <div className="flex justify-between gap-2">
                       <dt className="text-[var(--cf-text-muted)]">Dual Lanes:</dt>
                       <dd className="font-semibold text-[var(--cf-text)] tabular-nums">
-                        Alpha (#{roomPreview.standardRelaySlot}) + Beta
+                        Alpha (#{roomPreview.enhancedAlphaSlot}) + Beta
                       </dd>
                     </div>
                   </dl>

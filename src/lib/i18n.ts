@@ -155,6 +155,9 @@ export interface Translations {
     payloadTextTitle: string;
     dualRelayOption: string;
     fastestRelayOption: string;
+    relaySelectLabel: string;
+    relaySelectAuto: string;
+    relaySelectCustomGroup: string;
     chunk16k: string;
     chunk64k: string;
     chunk256k: string;
@@ -218,6 +221,7 @@ export interface Translations {
     cameraPermissionError: string;
     qrScanError: string;
     dualRelayOption: string;
+    relayHintLabel: string;
     receivingStatus: string;
     cancelledStatus: string;
     invalidCodeError: string;
@@ -264,6 +268,18 @@ export interface Translations {
     customNameLabel: string;
     customHostLabel: string;
     customPortLabel: string;
+    customPasswordLabel: string;
+    customTitle: string;
+    customDesc: string;
+    customEmpty: string;
+    customEditBtn: string;
+    customDeleteBtn: string;
+    customProbeBtn: string;
+    customCancelBtn: string;
+    customInvalidHost: string;
+    customInvalidPort: string;
+    customNotAllowedBadge: string;
+    customTag: string;
     saveRelayBtn: string;
     bridgeOriginTitle: string;
     bridgeOriginDesc: string;
@@ -295,6 +311,36 @@ export interface Translations {
     publicNodePrefix: string;
     selfHostedTitle: string;
     selfHostedDesc: string;
+    selfHostGuideTitle: string;
+    selfHostGuideDesc: string;
+    selfHostCommandLabel: string;
+    selfHostServerLabel: string;
+    selfHostCopyBtn: string;
+    selfHostCopied: string;
+    lanHostTitle: string;
+    lanHostDesc: string;
+    lanHostRunningBadge: string;
+    lanHostStoppedTitle: string;
+    lanHostStoppedDesc: string;
+    lanHostUnknown: string;
+    lanHostJoinLabel: string;
+    lanHostCopyBtn: string;
+    lanHostCopied: string;
+    lanHostJoinHint: string;
+    lanHostCertNote: string;
+    lanHostAddressesLabel: string;
+    lanHostUseProfileBtn: string;
+    lanHostProfileActive: string;
+    lanHostServerHint: string;
+    lanHostStartBtn: string;
+    lanHostStopBtn: string;
+    lanHostStartingBtn: string;
+    lanHostStoppingBtn: string;
+    lanHostDesktopHint: string;
+    lanHostDesktopStoppedDesc: string;
+    lanHostAndroidDesc: string;
+    lanHostAndroidHint: string;
+    lanHostAndroidStoppedDesc: string;
   };
   history: {
     title: string;
@@ -465,12 +511,14 @@ export interface Translations {
   relayProfile: {
     activeLabel: string;
     localLabTitle: string;
+    lanHostTitle: string;
     publicRelaysTitle: string;
     switchBtn: string;
     switchToLocalTitle: string;
     switchToPublicTitle: string;
     standardLocalNoticeTitle: string;
     standardLocalNoticeBody: string;
+    standardLanHostNotice: string;
   };
 }
 
@@ -624,6 +672,9 @@ export const DICTIONARY: Record<Locale, Translations> = {
       payloadTextTitle: "Văn bản nhanh (tối đa 1 MiB)",
       dualRelayOption: "Chế độ 2 Relay (Alpha Chẵn / Beta Lẻ)",
       fastestRelayOption: "Ưu tiên Relay có Ping thấp nhất",
+      relaySelectLabel: "Relay cho phiên này",
+      relaySelectAuto: "Tự động (nhóm Relay công cộng)",
+      relaySelectCustomGroup: "Relay tự dựng",
       chunk16k: "16 KB (Dễ soi lưới)",
       chunk64k: "64 KB (Cân bằng)",
       chunk256k: "256 KB (Tệp lớn)",
@@ -687,6 +738,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       cameraPermissionError: "Cần cấp quyền camera cho CrocFlow để quét mã QR.",
       qrScanError: "Không thể mở camera quét mã QR.",
       dualRelayOption: "Mở song song 2 kênh nhận (Relay Alpha Chẵn & Relay Beta Lẻ)",
+      relayHintLabel: "Relay từ liên kết",
       receivingStatus: "Đang nhận dữ liệu…",
       cancelledStatus: "Đã hủy phiên nhận.",
       invalidCodeError: "Vui lòng nhập Codephrase hợp lệ (tối thiểu 6 ký tự, chỉ gồm chữ cái, số và gạch ngang).",
@@ -733,6 +785,18 @@ export const DICTIONARY: Record<Locale, Translations> = {
       customNameLabel: "Tên hiển thị",
       customHostLabel: "Địa chỉ Host / IP",
       customPortLabel: "Cổng TCP",
+      customPasswordLabel: "Mật khẩu Relay",
+      customTitle: "Relay tự dựng của bạn",
+      customDesc: "Thêm Croc Relay do bạn tự chạy (máy tính trong LAN hoặc VPS) để chọn riêng cho từng phiên truyền. Relay đã lưu sẽ xuất hiện trong danh sách chọn Relay khi gửi/nhận.",
+      customEmpty: "Chưa có Relay tự dựng nào. Thêm một Relay bên dưới để bắt đầu.",
+      customEditBtn: "Sửa",
+      customDeleteBtn: "Xóa",
+      customProbeBtn: "Đo Ping",
+      customCancelBtn: "Hủy",
+      customInvalidHost: "Host không hợp lệ. Chỉ nhập tên miền hoặc IP, không kèm http:// hay đường dẫn.",
+      customInvalidPort: "Cổng không hợp lệ. Nhập số từ 1 đến 65535.",
+      customNotAllowedBadge: "Chưa được máy chủ cho phép",
+      customTag: "Tự dựng",
       saveRelayBtn: "Lưu Relay",
       bridgeOriginTitle: "Địa chỉ Bridge Server",
       bridgeOriginDesc: "Bản Android dùng TCP trực tiếp với Relay công cộng. Nếu chạy web/LAN tới Bridge riêng, nhập địa chỉ máy tính đang chạy CrocFlow server, ví dụ http://192.168.1.10:3000.",
@@ -764,6 +828,36 @@ export const DICTIONARY: Record<Locale, Translations> = {
       publicNodePrefix: "Croc Public Relay #",
       selfHostedTitle: "Dùng Relay tự dựng (Cấu hình trên Bridge Server)",
       selfHostedDesc: "Để chặn tấn công SSRF, Bridge Server chỉ nối TCP tới các host và cổng được cấp phép ở phía máy chủ. Muốn thêm relay riêng trong phòng lab, hãy đặt biến môi trường khi khởi động CrocFlow server:",
+      selfHostGuideTitle: "Hướng dẫn tự dựng Croc Relay",
+      selfHostGuideDesc: "Chạy relay chính thức của Croc trên máy tính hoặc VPS của bạn, rồi khai báo host đó cho Bridge Server. Hai máy gửi/nhận chỉ cần chọn cùng một Relay tự dựng.",
+      selfHostCommandLabel: "1. Chạy relay (cổng 9009–9013, mật khẩu tùy chọn)",
+      selfHostServerLabel: "2. Cho Bridge Server phép host này",
+      selfHostCopyBtn: "Sao chép",
+      selfHostCopied: "Đã sao chép",
+      lanHostTitle: "LAN Host · Máy chủ trong mạng LAN",
+      lanHostDesc: "Máy này phát ứng dụng CrocFlow qua HTTPS cho các thiết bị cùng Wi-Fi. Thiết bị khác mở địa chỉ bên dưới (hoặc quét mã QR), chấp nhận cảnh báo chứng chỉ tự ký, rồi truyền tệp bằng Chế độ Nâng cao mà không cần Internet.",
+      lanHostRunningBadge: "Đang chạy",
+      lanHostStoppedTitle: "LAN Host đang tắt",
+      lanHostStoppedDesc: "Bật LAN Host khi khởi động máy chủ bằng biến môi trường bên dưới (ứng dụng desktop sẽ có nút bật/tắt riêng). Khi chạy, máy này phát ứng dụng qua HTTPS cho mọi thiết bị trong mạng LAN.",
+      lanHostUnknown: "Chưa đọc được trạng thái LAN Host từ Bridge Server.",
+      lanHostJoinLabel: "Địa chỉ tham gia (Join address)",
+      lanHostCopyBtn: "Sao chép",
+      lanHostCopied: "Đã sao chép",
+      lanHostJoinHint: "Trên thiết bị kia: mở địa chỉ này bằng trình duyệt và chấp nhận cảnh báo chứng chỉ một lần. Nếu thiết bị đó đã cài CrocFlow, hãy nhập đúng địa chỉ HTTPS này vào ô “Địa chỉ Bridge Server” ở tab Relay.",
+      lanHostCertNote: "Chứng chỉ tự ký chỉ dùng trong mạng LAN. Trình duyệt sẽ cảnh báo “Not secure” — chọn Proceed/Advanced để tiếp tục. Kết nối vẫn được mã hóa TLS và PAKE bảo vệ khóa đầu cuối.",
+      lanHostAddressesLabel: "Địa chỉ khả dụng",
+      lanHostUseProfileBtn: "Dùng LAN Host",
+      lanHostProfileActive: "Đang dùng hồ sơ LAN Host",
+      lanHostServerHint: "CROCFLOW_LAN_HOST=1 CROCFLOW_LAN_HOST_PORT=3443 npm run dev",
+      lanHostStartBtn: "Bật LAN Host",
+      lanHostStopBtn: "Tắt LAN Host",
+      lanHostStartingBtn: "Đang bật...",
+      lanHostStoppingBtn: "Đang tắt...",
+      lanHostDesktopHint: "Ứng dụng desktop bật/tắt máy chủ này ngay tại đây. Thiết bị khác trong mạng chỉ đọc được trạng thái, không thể bật/tắt.",
+      lanHostDesktopStoppedDesc: "Bật LAN Host để phát ứng dụng qua HTTPS cho các thiết bị cùng Wi-Fi. Khi tắt, địa chỉ tham gia và mã QR sẽ được xoá.",
+      lanHostAndroidDesc: "Điện thoại này phát relay LAN cho Chế độ Nâng cao qua HTTPS. Thiết bị khác mở CrocFlow đã cài (hoặc bản desktop), nhập địa chỉ bên dưới rồi truyền tệp mà không cần Internet.",
+      lanHostAndroidHint: "Điện thoại chỉ làm máy chủ: hãy mở CrocFlow trên thiết bị khác và trỏ tới địa chỉ HTTPS này. Thiết bị tham gia phải tin cậy chứng chỉ tự ký của máy chủ (chấp nhận cảnh báo một lần). Chế độ Chuẩn cần relay Croc nên chỉ chạy khi máy tính làm máy chủ.",
+      lanHostAndroidStoppedDesc: "Bật LAN Host để điện thoại phát relay LAN qua HTTPS. Khi chạy, thiết bị cùng Wi-Fi có thể truyền tệp mà không cần Internet.",
     },
     history: {
       title: "Lịch sử & Nhóm làm việc",
@@ -934,12 +1028,14 @@ export const DICTIONARY: Record<Locale, Translations> = {
     relayProfile: {
       activeLabel: "Hồ sơ Relay:",
       localLabTitle: "Local Dual-Relay Lab (Offline/LAN)",
+      lanHostTitle: "LAN Host (Offline LAN)",
       publicRelaysTitle: "Public Croc Relays",
       switchBtn: "Đổi Relay",
       switchToLocalTitle: "Đổi sang Local Dual-Relay Lab",
       switchToPublicTitle: "Đổi sang Public Croc Relays",
       standardLocalNoticeTitle: "Lưu ý khi dùng Chuẩn Croc v11 với Local Dual-Relay Lab:",
       standardLocalNoticeBody: "Chế độ Nâng cao chạy trực tiếp trên /ws-dual trong mạng LAN/offline; còn Chuẩn Croc v11 vẫn cần nối TCP tới cổng relay công cộng.",
+      standardLanHostNotice: "Chuẩn Croc v11 dùng relay Croc nhúng trong LAN Host này, nên không cần Internet hay relay công cộng.",
     },
   },
   en: {
@@ -1091,6 +1187,9 @@ export const DICTIONARY: Record<Locale, Translations> = {
       payloadTextTitle: "Quick text (up to 1 MiB)",
       dualRelayOption: "Dual-Relay mode (Alpha Even / Beta Odd)",
       fastestRelayOption: "Prefer lowest-latency Relay",
+      relaySelectLabel: "Relay for this session",
+      relaySelectAuto: "Automatic (public relay pool)",
+      relaySelectCustomGroup: "Custom relays",
       chunk16k: "16 KB (Granular grid)",
       chunk64k: "64 KB (Balanced)",
       chunk256k: "256 KB (Large files)",
@@ -1154,6 +1253,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       cameraPermissionError: "Allow CrocFlow to use the camera to scan QR codes.",
       qrScanError: "Could not open the QR scanner camera.",
       dualRelayOption: "Open 2 parallel receive channels (Alpha Even & Beta Odd)",
+      relayHintLabel: "Relay from link",
       receivingStatus: "Receiving data…",
       cancelledStatus: "Receive transfer cancelled.",
       invalidCodeError: "Enter a valid codephrase (at least 6 characters: letters, numbers, and hyphens only).",
@@ -1200,6 +1300,18 @@ export const DICTIONARY: Record<Locale, Translations> = {
       customNameLabel: "Display Name",
       customHostLabel: "Host / IP Address",
       customPortLabel: "TCP Port",
+      customPasswordLabel: "Relay Password",
+      customTitle: "Your custom relays",
+      customDesc: "Add a Croc Relay you run yourself (a LAN computer or a VPS) and pick it per transfer session. Saved relays appear in the relay picker when sending or receiving.",
+      customEmpty: "No custom relays yet. Add one below to get started.",
+      customEditBtn: "Edit",
+      customDeleteBtn: "Delete",
+      customProbeBtn: "Probe",
+      customCancelBtn: "Cancel",
+      customInvalidHost: "Invalid host. Enter a domain or IP only, without http:// or a path.",
+      customInvalidPort: "Invalid port. Enter a number between 1 and 65535.",
+      customNotAllowedBadge: "Not allowed by server",
+      customTag: "Custom",
       saveRelayBtn: "Save Relay",
       bridgeOriginTitle: "Bridge Server Address",
       bridgeOriginDesc: "Android connects directly over TCP to public relays. If pointing a web client at a separate Bridge Server on your LAN, enter its origin such as http://192.168.1.10:3000.",
@@ -1231,6 +1343,36 @@ export const DICTIONARY: Record<Locale, Translations> = {
       publicNodePrefix: "Croc Public Relay #",
       selfHostedTitle: "Self-Hosted Relays (Bridge Server Allowlist)",
       selfHostedDesc: "To prevent SSRF, the Bridge Server only opens TCP sockets to allowlisted hosts and ports configured on the server. To add your own relay in a lab, set these environment variables when starting the CrocFlow server:",
+      selfHostGuideTitle: "Self-host a Croc Relay",
+      selfHostGuideDesc: "Run the official Croc relay on your laptop or VPS, then allow that host on the Bridge Server. Both peers just select the same custom relay.",
+      selfHostCommandLabel: "1. Run the relay (ports 9009–9013, optional password)",
+      selfHostServerLabel: "2. Allow this host on the Bridge Server",
+      selfHostCopyBtn: "Copy",
+      selfHostCopied: "Copied",
+      lanHostTitle: "LAN Host · Share on your local network",
+      lanHostDesc: "This machine serves CrocFlow over HTTPS to devices on the same Wi-Fi. The other device opens the address below (or scans the QR code), accepts the self-signed certificate once, and transfers with Enhanced Mode — no Internet required.",
+      lanHostRunningBadge: "Running",
+      lanHostStoppedTitle: "LAN Host is off",
+      lanHostStoppedDesc: "Enable the LAN Host when starting the server with the environment variable below (the desktop app will get its own toggle). While running, this machine serves the app over HTTPS to every device on the LAN.",
+      lanHostUnknown: "Could not read the LAN Host status from the Bridge Server.",
+      lanHostJoinLabel: "Join address",
+      lanHostCopyBtn: "Copy",
+      lanHostCopied: "Copied",
+      lanHostJoinHint: "On the other device: open this address in a browser and accept the certificate warning once. If CrocFlow is already installed there, enter this exact HTTPS address in the “Bridge Server Address” field on the Relays tab.",
+      lanHostCertNote: "The self-signed certificate is for the LAN only. The browser will show a “Not secure” warning — choose Proceed/Advanced to continue. The connection is still TLS-encrypted and PAKE protects the end-to-end key.",
+      lanHostAddressesLabel: "Reachable addresses",
+      lanHostUseProfileBtn: "Use LAN Host",
+      lanHostProfileActive: "LAN Host profile active",
+      lanHostServerHint: "CROCFLOW_LAN_HOST=1 CROCFLOW_LAN_HOST_PORT=3443 npm run dev",
+      lanHostStartBtn: "Start LAN Host",
+      lanHostStopBtn: "Stop LAN Host",
+      lanHostStartingBtn: "Starting...",
+      lanHostStoppingBtn: "Stopping...",
+      lanHostDesktopHint: "The desktop app starts and stops this server here. Other devices on the network can only read its status.",
+      lanHostDesktopStoppedDesc: "Start the LAN Host to serve the app over HTTPS to devices on the same Wi-Fi. Stopping it clears the join address and QR code.",
+      lanHostAndroidDesc: "This phone serves the LAN relay for Enhanced Mode over HTTPS. Other devices open their installed CrocFlow app (or the desktop build), enter the address below, and transfer without Internet.",
+      lanHostAndroidHint: "This phone is only the host: open CrocFlow on the other device and point it at this HTTPS address. The joining device must trust this host's self-signed certificate (accept the warning once). Standard Mode needs a Croc relay, so it runs only when a computer hosts.",
+      lanHostAndroidStoppedDesc: "Turn on the LAN Host to serve the relay from this phone over HTTPS. While it runs, devices on the same Wi-Fi can transfer without Internet.",
     },
     history: {
       title: "History & Groups",
@@ -1401,12 +1543,14 @@ export const DICTIONARY: Record<Locale, Translations> = {
     relayProfile: {
       activeLabel: "Relay Profile:",
       localLabTitle: "Local Dual-Relay Lab (Offline/LAN)",
+      lanHostTitle: "LAN Host (Offline LAN)",
       publicRelaysTitle: "Public Croc Relays",
       switchBtn: "Switch Relay",
       switchToLocalTitle: "Switch to Local Dual-Relay Lab",
       switchToPublicTitle: "Switch to Public Croc Relays",
       standardLocalNoticeTitle: "Using Standard Croc v11 with Local Dual-Relay Lab:",
       standardLocalNoticeBody: "Enhanced mode runs directly over /ws-dual in LAN/offline mode; Standard Croc v11 still opens TCP sockets to public relay ports.",
+      standardLanHostNotice: "Standard Croc v11 uses this LAN Host's embedded Croc relay, so no Internet or public relay is required.",
     },
   },
 };

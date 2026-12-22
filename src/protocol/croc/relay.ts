@@ -40,6 +40,52 @@ export function relayAddress(settings: TransferSettings, relayIndex: number) {
   return address;
 }
 
+/**
+ * Relay Node index every Standard Mode Transfer Session rendezvouses on.
+ *
+ * Standard Mode must agree on one relay without any out-of-band negotiation:
+ * the official `croc` CLI connects to a single relay (`croc.schollz.com:9009`,
+ * the same host as the default pool's `1.getcroc.com:9009`) and never follows a
+ * codephrase hash. Hashing the codephrase across the pool therefore only splits
+ * peers onto different relays. Enhanced Mode keeps its codephrase-hashed
+ * dual-relay pairing in `resolvePublicDualRelayPlan`.
+ *
+ * An explicit Relay Hint travels in the share link as a single-entry relay list,
+ * so index 0 is the hinted relay and it still wins for that session.
+ */
+export const STANDARD_RELAY_INDEX = 0;
+
+export interface StandardRelayTarget {
+  /** Index within the session's `relayAddresses` list. */
+  relayIndex: number;
+  /** Index the Bridge Server must resolve (`/ws?relay=<idx>`); native TCP ignores it. */
+  bridgeRelayIndex: number;
+  address: string;
+  port: string;
+}
+
+/** Resolves the Relay Node a Standard Mode session connects to. */
+export function standardRelayTarget(
+  settings: TransferSettings,
+): StandardRelayTarget {
+  const address = relayAddress(settings, STANDARD_RELAY_INDEX);
+  return {
+    relayIndex: STANDARD_RELAY_INDEX,
+    bridgeRelayIndex: bridgeRelayIndexFor(settings, STANDARD_RELAY_INDEX),
+    address,
+    port: controlPort(address),
+  };
+}
+
+/**
+ * Maps a session relay index to the Bridge Server allowlist index. Sessions that
+ * carry an explicit Custom Relay have a single-entry list whose server index was
+ * resolved by `resolveRelaySelection`; everything else dials the same index.
+ */
+export function bridgeRelayIndexFor(settings: TransferSettings, relayIndex: number): number {
+  return settings.relayIndexes?.[relayIndex] ?? relayIndex;
+}
+
 export class RelayConnectionError extends Error {
   constructor(message: string, cause: unknown) {
     super(message, { cause });
@@ -65,10 +111,11 @@ export async function connectRelay(
   try {
     socket = await CrocSocket.connect(
       settings.bridgeURL,
-      relayIndex,
+      bridgeRelayIndexFor(settings, relayIndex),
       port,
       signal,
       relayAddress(settings, relayIndex),
+      settings.hostEmbeddedRelay === true,
     );
     const pake = await engine.pakeInit(WEAK_RELAY_KEY, 0, "siec", signal);
     pakeHandle = pake.handle;
@@ -130,10 +177,11 @@ export async function measureRelayLatency(
     const address = relayAddress(settings, relayIndex);
     socket = await CrocSocket.connect(
       settings.bridgeURL,
-      relayIndex,
+      bridgeRelayIndexFor(settings, relayIndex),
       controlPort(address),
       controller.signal,
       address,
+      settings.hostEmbeddedRelay === true,
     );
     await socket.send(RELAY_PING);
     const response = await socket.receive();

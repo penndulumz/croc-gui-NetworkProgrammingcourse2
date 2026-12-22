@@ -58,9 +58,34 @@ Bảng thuật ngữ chuẩn hóa cho CrocFlow, hệ thống truyền tệp mã 
 - _Avoid / Tránh_: Broker, hub, mirror, máy chủ proxy
 
 ### Relay Profile (Hồ Sơ Relay)
-- **EN**: The active routing selection (`Public Croc Relays` or `Local Dual-Relay Lab`) governing whether both Standard Mode and Enhanced Mode traverse the Bridge Server to public Croc relays or the embedded local dual-relay lab.
-- **VI**: Cấu hình định tuyến đang chọn (`Public Croc Relays` hoặc `Local Dual-Relay Lab`) quyết định cả Chế độ Chuẩn và Chế độ Nâng cao đi qua Bridge Server tới cụm Croc công cộng hay phòng lab 2 relay cục bộ.
+- **EN**: The active routing selection (`Public Croc Relays`, `Local Dual-Relay Lab`, or `LAN Host`) governing whether both Standard Mode and Enhanced Mode traverse the Bridge Server to public Croc relays, the embedded local dual-relay lab, or the LAN Host's embedded relay.
+- **VI**: Cấu hình định tuyến đang chọn (`Public Croc Relays`, `Local Dual-Relay Lab` hoặc `LAN Host`) quyết định cả Chế độ Chuẩn và Chế độ Nâng cao đi qua Bridge Server tới cụm Croc công cộng, phòng lab 2 relay cục bộ hay relay nhúng của LAN Host.
 - _Avoid / Tránh_: Network mode, server preset, transport profile, chế độ mạng
+
+### Relay Hint (Gợi Ý Relay)
+- **EN**: The Relay Node a Transfer Session is explicitly pinned to by its share link or QR code. It carries the relay host, port, and optional password so both peers use the same Relay Node without syncing relay lists; an empty hint keeps the public pool default.
+- **VI**: Relay Node mà Phiên Truyền được ghim rõ ràng qua liên kết chia sẻ hoặc mã QR. Gợi ý mang theo host, port và mật khẩu tùy chọn để hai bên dùng cùng một Relay Node mà không cần đồng bộ danh sách relay; gợi ý rỗng giữ mặc định là cụm relay công cộng.
+- _Avoid / Tránh_: Relay override, selected relay, relay URL, relay mặc định
+
+### Custom Relay (Relay Tự Dựng)
+- **EN**: A Relay Node the user self-hosts and saves on the device (name, host, port, password), selectable per transfer. It is dialled only when the Bridge Server lists its host (the private/LAN opt-in) or, on Android, when the device saved it in the native allowlist; a host supplied only by a share link stays rejected.
+- **VI**: Relay Node do người dùng tự dựng và lưu trên thiết bị (tên, host, port, mật khẩu), có thể chọn cho từng phiên truyền. Chỉ được kết nối khi Bridge Server khai báo host đó (opt-in cho LAN/nội bộ) hoặc, trên Android, khi thiết bị đã lưu nó trong allowlist native; host chỉ đến từ liên kết chia sẻ vẫn bị từ chối.
+- _Avoid / Tránh_: Public relay, external relay, relay tùy chỉnh, relay công cộng
+
+### LAN Host (Máy Chủ LAN)
+- **EN**: A CrocFlow instance that serves the web app and its WebSocket endpoints over HTTPS on the local network so peers on the same Wi-Fi can join it directly and transfer without Internet access. While active it also runs an embedded Croc-wire relay for Standard Mode and advertises it as the only Relay Node. The host reports a join address (QR plus typeable `https://<ip>:<port>`); joining clients are read-only and cannot start or stop the host. On Android the host is a plain-JDK HTTPS/WebSocket server inside the APK that serves the bridge/relay API only (Enhanced Mode); the phone is the host and other devices are the peers.
+- **VI**: Một phiên bản CrocFlow phát ứng dụng web và các endpoint WebSocket qua HTTPS trong mạng LAN để các thiết bị cùng Wi-Fi kết nối trực tiếp và truyền tệp mà không cần Internet. Khi hoạt động, máy chủ cũng chạy relay Croc nhúng cho Chế độ Chuẩn và công bố nó là Relay Node duy nhất. Máy chủ công bố địa chỉ tham gia (mã QR kèm địa chỉ `https://<ip>:<port>` gõ được); thiết bị tham gia chỉ đọc trạng thái, không thể bật/tắt máy chủ. Trên Android, máy chủ là một server HTTPS/WebSocket thuần JDK nằm trong APK, chỉ phục vụ API bridge/relay (Chế độ Nâng cao); điện thoại là máy chủ còn các thiết bị khác là bên tham gia.
+- _Avoid / Tránh_: Hotspot server, local server, master node, máy chủ chính
+
+### LAN Transport (Giao Thức Truyền LAN)
+- **EN**: The HTTPS/WebSocket path a joining client uses to reach a LAN Host, including the self-signed certificate that makes the page a secure context so Web Crypto works, and the Origin-checked WebSocket upgrade that keeps the host from becoming an open proxy.
+- **VI**: Đường truyền HTTPS/WebSocket mà thiết bị tham gia dùng để tới LAN Host, bao gồm chứng chỉ tự ký giúp trang trở thành secure context để Web Crypto hoạt động, và bước nâng cấp WebSocket có kiểm tra Origin để máy chủ không trở thành proxy mở.
+- _Avoid / Tránh_: Offline mode, direct mode, localhost tunnel, chế độ ngoại tuyến
+
+### Embedded Croc Relay (Relay Croc Nhúng)
+- **EN**: The Croc-wire-compatible TCP relay the LAN Host runs on loopback while it is active. It performs Croc relay admission (PAKE, PBKDF2 password check, banner and data-port list), pairs peers 1:1 in rooms, sends `[1]` keepalives, and then pipes raw bytes. The Bridge Server resolves Standard Mode relay index 0 to it only on the control/data ports it actually bound.
+- **VI**: Relay TCP tương thích Croc-wire do LAN Host chạy trên loopback khi hoạt động. Relay thực hiện admission của Croc (PAKE, kiểm tra mật khẩu bằng PBKDF2, banner kèm danh sách cổng dữ liệu), ghép cặp 1:1 trong phòng, gửi keepalive `[1]`, rồi chuyển tiếp byte thô. Bridge Server chỉ phân giải relay index 0 của Chế độ Chuẩn tới relay này trên đúng các cổng điều khiển/dữ liệu mà nó đã mở.
+- _Avoid / Tránh_: Local relay proxy, fake relay, relay giả, proxy loopback
 
 ### Dual-Relay Transfer (Truyền Song Song 2 Relay)
 - **EN**: An Enhanced Mode delivery strategy that streams even-indexed chunks (`0, 2, 4...`) over Relay Alpha and odd-indexed chunks (`1, 3, 5...`) over Relay Beta concurrently.

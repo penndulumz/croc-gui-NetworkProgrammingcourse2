@@ -1,6 +1,10 @@
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Info } from "lucide-react";
 import { getTranslations, type Locale } from "../lib/i18n";
-import { isLocalLabProfile, type RelayProfileMode } from "../lib/relay-manager";
+import {
+  isLanHostProfile,
+  isLocalLabProfile,
+  type RelayProfileMode,
+} from "../lib/relay-manager";
 
 export interface RelayProfileBannerProps {
   relayProfile: RelayProfileMode;
@@ -19,6 +23,13 @@ export function RelayProfileBanner({
 }: RelayProfileBannerProps) {
   const t = getTranslations(locale);
   const isLocalProfile = isLocalLabProfile(relayProfile);
+  const isLanHost = isLanHostProfile(relayProfile);
+  const profileTitle =
+    relayProfile === "lan-host"
+      ? t.relayProfile.lanHostTitle
+      : isLocalProfile
+        ? t.relayProfile.localLabTitle
+        : t.relayProfile.publicRelaysTitle;
 
   return (
     <>
@@ -32,9 +43,8 @@ export function RelayProfileBanner({
               }`}
               aria-hidden="true"
             />
-            {isLocalProfile ? t.relayProfile.localLabTitle : t.relayProfile.publicRelaysTitle}
-          </span>
-        </div>
+            {profileTitle}
+          </span>        </div>
         {onChangeRelayProfile && (
           <button
             type="button"
@@ -50,7 +60,7 @@ export function RelayProfileBanner({
         )}
       </div>
 
-      {mode === "standard" && isLocalProfile && (
+      {mode === "standard" && isLocalProfile && !isLanHost && (
         <div className="mb-4 rounded-xl border border-[var(--cf-warning)]/35 bg-[var(--cf-warning-soft)] p-3.5 text-xs text-[var(--cf-text)]">
           <div className="flex items-start gap-2.5">
             <AlertCircle
@@ -65,6 +75,18 @@ export function RelayProfileBanner({
                 {t.relayProfile.standardLocalNoticeBody}
               </p>
             </div>
+          </div>
+        </div>
+      )}
+
+      {mode === "standard" && isLanHost && (
+        <div className="mb-4 rounded-xl border border-[var(--cf-info)]/35 bg-[var(--cf-surface-muted)] p-3.5 text-xs text-[var(--cf-text)]">
+          <div className="flex items-start gap-2.5">
+            <Info
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--cf-info)]"
+              aria-hidden="true"
+            />
+            <p className="leading-relaxed">{t.relayProfile.standardLanHostNotice}</p>
           </div>
         </div>
       )}
