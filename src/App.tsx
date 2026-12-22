@@ -33,7 +33,9 @@ import {
 import { parseShareLink } from "./lib/share-link";
 import {
   fetchLanHostStatus,
+  readAndroidLanHostStatus,
   readRuntimeLanHostStatus,
+  resolveAndroidLanHostControl,
   resolveDesktopLanHostControl,
   type LanHostStatus,
 } from "./lib/lan-host";
@@ -91,10 +93,17 @@ export const App: React.FC = () => {
 
   const [bridgeHealthy, setBridgeHealthy] = useState<boolean | null>(null);
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatusResponse | null>(null);
-  const [lanHostStatus, setLanHostStatus] = useState<LanHostStatus | null>(null);
-  // Only the desktop shell exposes a start/stop surface; browsers and joined
-  // peers get `null` and stay read-only.
-  const lanHostControl = useMemo(() => resolveDesktopLanHostControl(), []);
+  const [lanHostStatus, setLanHostStatus] = useState<LanHostStatus | null>(() =>
+    // The APK hosts from the phone, so its first render can read the native
+    // snapshot synchronously instead of waiting for a fetch that cannot exist
+    // on the WebViewAssetLoader origin.
+    readAndroidLanHostStatus(),
+  );
+  // Only the desktop shell or the Android APK exposes a start/stop surface;
+  // browsers and joined peers get `null` and stay read-only.
+  const desktopLanHostControl = useMemo(() => resolveDesktopLanHostControl(), []);
+  const androidLanHostControl = useMemo(() => resolveAndroidLanHostControl(), []);
+  const lanHostControl = desktopLanHostControl ?? androidLanHostControl;
   const [relayProfile, setRelayProfile] = useState<RelayProfileMode>(() =>
     hasNativeDirectTcp() ? "public" : loadRelayProfile(),
   );
@@ -143,7 +152,11 @@ export const App: React.FC = () => {
       const [healthy, status, lanHost] = await Promise.all([
         fetchBridgeHealth(signal),
         fetchBridgeStatus(signal),
-        fetchLanHostStatus(signal).catch(() => null),
+        // Android hosts through the native bridge; there is no `/api/lan-host`
+        // on the WebViewAssetLoader origin, so never fetch it there.
+        androidLanHostControl
+          ? androidLanHostControl.status().catch(() => null)
+          : fetchLanHostStatus(signal).catch(() => null),
       ]);
       setBridgeHealthy(healthy);
       setBridgeStatus(status);
@@ -152,7 +165,7 @@ export const App: React.FC = () => {
       if (signal?.aborted) return;
       setBridgeHealthy(false);
     }
-  }, []);
+  }, [androidLanHostControl]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -163,16 +176,19 @@ export const App: React.FC = () => {
   // A page served by a LAN Host must route Enhanced Mode through the host's
   // embedded dual relay (offline) instead of public Croc relays. Only override
   // the default `public` profile; an explicit local/lan-host choice is kept.
+  // The Android host itself is not a peer: its WebView is served from
+  // `http://localhost`, which cannot reach its own HTTPS listener, so it keeps
+  // its normal profile and only advertises the join address to other devices.
   const lanHostProfileApplied = useRef(false);
   useEffect(() => {
-    if (!lanHostStatus?.running) {
+    if (!lanHostStatus?.running || androidLanHostControl) {
       lanHostProfileApplied.current = false;
       return;
     }
     if (lanHostProfileApplied.current) return;
     lanHostProfileApplied.current = true;
     setRelayProfile((prev) => (prev === "public" ? "lan-host" : prev));
-  }, [lanHostStatus?.running]);
+  }, [lanHostStatus?.running, androidLanHostControl]);
 
   const rawBridgeConfig = extractBridgePublicConfig(bridgeStatus);
   const bridgeConfigKey = rawBridgeConfig

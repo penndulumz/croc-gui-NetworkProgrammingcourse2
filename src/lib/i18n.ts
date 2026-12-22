@@ -338,6 +338,9 @@ export interface Translations {
     lanHostStoppingBtn: string;
     lanHostDesktopHint: string;
     lanHostDesktopStoppedDesc: string;
+    lanHostAndroidDesc: string;
+    lanHostAndroidHint: string;
+    lanHostAndroidStoppedDesc: string;
   };
   history: {
     title: string;
@@ -852,6 +855,9 @@ export const DICTIONARY: Record<Locale, Translations> = {
       lanHostStoppingBtn: "Đang tắt...",
       lanHostDesktopHint: "Ứng dụng desktop bật/tắt máy chủ này ngay tại đây. Thiết bị khác trong mạng chỉ đọc được trạng thái, không thể bật/tắt.",
       lanHostDesktopStoppedDesc: "Bật LAN Host để phát ứng dụng qua HTTPS cho các thiết bị cùng Wi-Fi. Khi tắt, địa chỉ tham gia và mã QR sẽ được xoá.",
+      lanHostAndroidDesc: "Điện thoại này phát relay LAN cho Chế độ Nâng cao qua HTTPS. Thiết bị khác mở CrocFlow đã cài (hoặc bản desktop), nhập địa chỉ bên dưới rồi truyền tệp mà không cần Internet.",
+      lanHostAndroidHint: "Điện thoại chỉ làm máy chủ: hãy mở CrocFlow trên thiết bị khác và trỏ tới địa chỉ HTTPS này. Thiết bị tham gia phải tin cậy chứng chỉ tự ký của máy chủ (chấp nhận cảnh báo một lần). Chế độ Chuẩn cần relay Croc nên chỉ chạy khi máy tính làm máy chủ.",
+      lanHostAndroidStoppedDesc: "Bật LAN Host để điện thoại phát relay LAN qua HTTPS. Khi chạy, thiết bị cùng Wi-Fi có thể truyền tệp mà không cần Internet.",
     },
     history: {
       title: "Lịch sử & Nhóm làm việc",
@@ -1364,6 +1370,9 @@ export const DICTIONARY: Record<Locale, Translations> = {
       lanHostStoppingBtn: "Stopping...",
       lanHostDesktopHint: "The desktop app starts and stops this server here. Other devices on the network can only read its status.",
       lanHostDesktopStoppedDesc: "Start the LAN Host to serve the app over HTTPS to devices on the same Wi-Fi. Stopping it clears the join address and QR code.",
+      lanHostAndroidDesc: "This phone serves the LAN relay for Enhanced Mode over HTTPS. Other devices open their installed CrocFlow app (or the desktop build), enter the address below, and transfer without Internet.",
+      lanHostAndroidHint: "This phone is only the host: open CrocFlow on the other device and point it at this HTTPS address. The joining device must trust this host's self-signed certificate (accept the warning once). Standard Mode needs a Croc relay, so it runs only when a computer hosts.",
+      lanHostAndroidStoppedDesc: "Turn on the LAN Host to serve the relay from this phone over HTTPS. While it runs, devices on the same Wi-Fi can transfer without Internet.",
     },
     history: {
       title: "History & Groups",

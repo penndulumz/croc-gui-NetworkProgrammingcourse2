@@ -188,3 +188,75 @@ export function readRuntimeLanHostStatus(): LanHostStatus | null {
   ).__CROC_RUNTIME_CONFIG__;
   return normalizeLanHostStatus(runtime?.lanHost);
 }
+
+/**
+ * The Android APK cannot run the Node server, so the phone hosts through the
+ * native `CrocLanHost` interface instead. These helpers keep that surface
+ * behind the same `LanHostControl` / `LanHostStatus` contract the desktop shell
+ * uses, so the LAN Host panel needs no platform branch.
+ */
+type AndroidLanHostBridge = {
+  start(): string;
+  stop(): string;
+  status(): string;
+  isSupported?(): boolean;
+};
+
+function resolveAndroidLanHostBridge(target?: unknown): AndroidLanHostBridge | null {
+  const source = target ?? (typeof window !== "undefined" ? window : undefined);
+  if (typeof source !== "object" || source === null) return null;
+  const bridge = (source as { CrocLanHost?: unknown }).CrocLanHost;
+  if (typeof bridge !== "object" || bridge === null) return null;
+  const candidate = bridge as Partial<AndroidLanHostBridge>;
+  if (
+    typeof candidate.start !== "function" ||
+    typeof candidate.stop !== "function" ||
+    typeof candidate.status !== "function"
+  ) {
+    return null;
+  }
+  if (candidate.isSupported && candidate.isSupported() === false) return null;
+  return candidate as AndroidLanHostBridge;
+}
+
+/** Native status payloads are JSON strings; a broken one must not half-apply. */
+function parseAndroidLanHostStatus(raw: string): LanHostStatus {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(INVALID_LAN_HOST_STATUS_MESSAGE);
+  }
+  const status = normalizeLanHostStatus(parsed);
+  if (!status) throw new Error(INVALID_LAN_HOST_STATUS_MESSAGE);
+  return status;
+}
+
+/**
+ * Android-only start/stop control. Returns null in a browser, the desktop
+ * shell (which has its own preload bridge), or an APK without the interface.
+ */
+export function resolveAndroidLanHostControl(target?: unknown): LanHostControl | null {
+  const bridge = resolveAndroidLanHostBridge(target);
+  if (!bridge) return null;
+  return {
+    start: async () => parseAndroidLanHostStatus(bridge.start()),
+    stop: async () => parseAndroidLanHostStatus(bridge.stop()),
+    status: async () => parseAndroidLanHostStatus(bridge.status()),
+  };
+}
+
+/**
+ * Synchronous first-render snapshot from the native bridge, so the panel shows
+ * a host that is already running before any async call resolves.
+ */
+export function readAndroidLanHostStatus(target?: unknown): LanHostStatus | null {
+  const bridge = resolveAndroidLanHostBridge(target);
+  if (!bridge) return null;
+  try {
+    return normalizeLanHostStatus(JSON.parse(bridge.status()));
+  } catch {
+    return null;
+  }
+}
+

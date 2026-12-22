@@ -45,10 +45,43 @@ const bridgeTemplate = await readFile(path.join(root, "native", "android", "Croc
 const bridgeSource = bridgeTemplate.replace(/^package\s+[^;]+;/m, `package ${packageName};`);
 await writeFile(path.join(path.dirname(activityPath), "CrocDirectTcpBridge.java"), bridgeSource);
 
+// The LAN Host core is plain JDK (no Android imports) so it can also be
+// exercised by the JVM harness in native/android/test; only the bridge glue
+// touches WebView. Both files are copied with the generated package name.
+for (const fileName of ["CrocLanHostServer.java", "CrocLanHostBridge.java"]) {
+  const template = await readFile(path.join(root, "native", "android", fileName), "utf8");
+  const source = template.replace(/^package\s+[^;]+;/m, `package ${packageName};`);
+  await writeFile(path.join(path.dirname(activityPath), fileName), source);
+}
+
+const registerBridge = (className, jsName) =>
+  `getBridge().getWebView().addJavascriptInterface(new ${className}(getBridge().getWebView()), "${jsName}");`;
+
 if (!activity.includes("CrocDirectTcpBridge")) {
   const classPattern = /(public\s+class\s+MainActivity\s+extends\s+BridgeActivity\s*\{)/;
   if (!classPattern.test(activity)) throw new Error("Could not locate the generated MainActivity class declaration");
-  activity = activity.replace(classPattern, `$1\n  @Override\n  public void onCreate(android.os.Bundle savedInstanceState) {\n    super.onCreate(savedInstanceState);\n    getBridge().getWebView().addJavascriptInterface(new CrocDirectTcpBridge(getBridge().getWebView()), "CrocDirectTcp");\n  }`);
+  const registrations = [
+    registerBridge("CrocDirectTcpBridge", "CrocDirectTcp"),
+    registerBridge("CrocLanHostBridge", "CrocLanHost"),
+  ]
+    .map((line) => `    ${line}`)
+    .join("\n");
+  activity = activity.replace(
+    classPattern,
+    `$1\n  @Override\n  public void onCreate(android.os.Bundle savedInstanceState) {\n    super.onCreate(savedInstanceState);\n${registrations}\n  }`,
+  );
+  await writeFile(activityPath, activity);
+} else if (!activity.includes("CrocLanHostBridge")) {
+  // A generated project from an earlier run already installs the TCP bridge;
+  // add the LAN Host registration next to it instead of duplicating onCreate.
+  const tcpRegistration = /^([ \t]*).*addJavascriptInterface\(new CrocDirectTcpBridge\(.*\);.*$/m;
+  if (!tcpRegistration.test(activity)) {
+    throw new Error("Could not locate the CrocDirectTcpBridge registration in MainActivity");
+  }
+  activity = activity.replace(
+    tcpRegistration,
+    (match, indent) => `${match}\n${indent}${registerBridge("CrocLanHostBridge", "CrocLanHost")}`,
+  );
   await writeFile(activityPath, activity);
 }
 
@@ -78,4 +111,4 @@ try {
   // Ignore when native/android/res is absent
 }
 
-console.log("Installed CrocFlow Android direct TCP transport.");
+console.log("Installed CrocFlow Android direct TCP transport and LAN Host.");
