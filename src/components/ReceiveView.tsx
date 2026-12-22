@@ -16,6 +16,7 @@ import {
   FolderDown,
   FolderOpen,
   Inbox,
+  Link2,
   RefreshCw,
   ScanQrCode,
   Trash2,
@@ -53,8 +54,11 @@ import { downloadZipArchive, saveEntriesToDirectory, type ZipEntry } from "../li
 import {
   isLocalLabProfile,
   loadRelayLatencies,
+  resolveRelaySelection,
+  type RelayHint,
   type RelayProfileMode,
 } from "../lib/relay-manager";
+import { parseShareLink, sanitizeCodephraseInput } from "../lib/share-link";
 import type { Locale } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
 import { ModeSelector } from "./ModeSelector";
@@ -72,6 +76,7 @@ export interface ReceiveViewProps {
   onChangeRelayProfile?: (mode: RelayProfileMode) => void;
   prefillCode?: string;
   prefillMode?: "standard" | "enhanced";
+  prefillRelay?: RelayHint;
   onClearPrefill?: () => void;
   onHistoryUpdated: () => void;
   locale?: Locale;
@@ -310,48 +315,6 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
   );
 };
 
-export function sanitizeCodephraseInput(raw: string): string {
-  let clean = raw.trim();
-  if (/^croc\s+/i.test(clean)) {
-    clean = clean.replace(/^croc\s+(?:send\s+)?/i, "").trim();
-  }
-  clean = clean.replace(/[\s_]+/g, "-");
-  clean = clean.replace(/[^a-zA-Z0-9-]/g, "");
-  clean = clean.replace(/-{2,}/g, "-");
-  return clean.toLowerCase();
-}
-
-function extractCodephraseFromQr(raw: string): { codephrase: string; mode?: ReceiveMode } | null {
-  const value = raw.trim();
-  const candidates: string[] = [];
-  let mode: ReceiveMode | undefined;
-
-  try {
-    const link = new URL(value, window.location.origin);
-    for (const key of ["code", "codephrase"]) {
-      const candidate = link.searchParams.get(key);
-      if (candidate) candidates.push(candidate);
-    }
-    const modeParam = link.searchParams.get("mode");
-    if (modeParam === "standard" || modeParam === "enhanced") mode = modeParam;
-
-    // Also accept app links that put their query string in the URL fragment.
-    const hashQuery = link.hash.match(/[?&](?:code|codephrase)=([^&]+)/i)?.[1];
-    if (hashQuery) candidates.push(decodeURIComponent(hashQuery.replace(/\+/g, "%20")));
-    const hashMode = link.hash.match(/[?&]mode=(standard|enhanced)(?:&|$)/i)?.[1]?.toLowerCase();
-    if (hashMode === "standard" || hashMode === "enhanced") mode = hashMode;
-  } catch {
-    // Plain Codephrases are not URLs; validate them below.
-  }
-
-  candidates.push(value);
-  for (const candidate of candidates) {
-    const codephrase = sanitizeCodephraseInput(candidate);
-    if (isCodephrase(codephrase)) return { codephrase, mode };
-  }
-  return null;
-}
-
 export function ReceiveView({
   bridgeConfig,
   deviceAlias,
@@ -359,6 +322,7 @@ export function ReceiveView({
   onChangeRelayProfile,
   prefillCode,
   prefillMode,
+  prefillRelay,
   onClearPrefill,
   onHistoryUpdated,
   locale = "vi",
@@ -368,6 +332,7 @@ export function ReceiveView({
   const [codephrase, setCodephrase] = useState(() =>
     prefillCode ? sanitizeCodephraseInput(prefillCode) : "",
   );
+  const [relayHint, setRelayHint] = useState<RelayHint | null>(prefillRelay ?? null);
   const [dualRelay, setDualRelay] = useState(true);
 
   const [busy, setBusy] = useState(false);
@@ -456,13 +421,14 @@ export function ReceiveView({
 
           qrScanResultHandledRef.current = true;
           void stopQrScanner().then(() => {
-            const scannedPayload = extractCodephraseFromQr(scannedValue);
+            const scannedPayload = parseShareLink(scannedValue);
             if (!scannedPayload) {
               setErrorText(t.receive.invalidQrError);
               return;
             }
             setCodephrase(scannedPayload.codephrase);
             if (scannedPayload.mode) setMode(scannedPayload.mode);
+            setRelayHint(scannedPayload.relay);
             setSuccessText(t.receive.qrScannedSuccess);
           });
         },
@@ -497,9 +463,10 @@ export function ReceiveView({
     if (prefillCode) {
       setCodephrase(sanitizeCodephraseInput(prefillCode));
       if (prefillMode) setMode(prefillMode);
+      setRelayHint(prefillRelay ?? null);
       onClearPrefill?.();
     }
-  }, [prefillCode, prefillMode, onClearPrefill]);
+  }, [prefillCode, prefillMode, prefillRelay, onClearPrefill]);
 
   const refreshCacheSummary = async () => {
     const summary = await getResumeCacheSummary();
@@ -568,8 +535,16 @@ export function ReceiveView({
     abortRef.current = controller;
     setBusy(true);
 
+    // A Relay Hint from the share link/QR overrides the public pool for this session;
+    // without one the Bridge Server's public relays stay untouched.
+    const relaySelection = resolveRelaySelection({
+      relayHint,
+      relayAddresses: bridgeConfig?.relayAddresses ?? [],
+      relayPassword: bridgeConfig?.relayPassword ?? "",
+    });
+
     if (mode === "standard") {
-      if (!bridgeConfig || bridgeConfig.relayAddresses.length === 0) {
+      if (relaySelection.relayAddresses.length === 0) {
         setErrorText(publicRelayUnavailableMessage(locale));
         setBusy(false);
         return;
@@ -582,8 +557,8 @@ export function ReceiveView({
           secret,
           settings: {
             bridgeURL,
-            relayAddresses: bridgeConfig.relayAddresses,
-            relayPassword: bridgeConfig.relayPassword,
+            relayAddresses: relaySelection.relayAddresses,
+            relayPassword: relaySelection.relayPassword,
             storeAPI: "",
           },
           signal: controller.signal,
@@ -655,7 +630,13 @@ export function ReceiveView({
       const relayContext = await prepareEnhancedRelayContext({
         codephrase: secret,
         relayProfile,
-        bridgeConfig,
+        bridgeConfig:
+          relaySelection.relayHintApplied
+            ? {
+                relayAddresses: relaySelection.relayAddresses,
+                relayPassword: relaySelection.relayPassword,
+              }
+            : bridgeConfig,
         latencies: loadRelayLatencies(),
         locale,
       });
@@ -832,6 +813,13 @@ export function ReceiveView({
               onPaste={(e) => {
                 e.preventDefault();
                 const pasted = e.clipboardData.getData("text");
+                const shared = parseShareLink(pasted);
+                if (shared) {
+                  setCodephrase(shared.codephrase);
+                  if (shared.mode) setMode(shared.mode);
+                  setRelayHint(shared.relay);
+                  return;
+                }
                 setCodephrase(sanitizeCodephraseInput(pasted));
               }}
               onKeyDown={(e) => {
@@ -873,6 +861,15 @@ export function ReceiveView({
               )}
             </div>
           </div>
+
+          {relayHint && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[var(--cf-surface-muted)] px-2.5 py-1 font-mono text-xs tabular-nums text-[var(--cf-text-muted)]">
+              <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {t.receive.relayHintLabel}: {relayHint.host}:{relayHint.port}
+              </span>
+            </p>
+          )}
 
           {mode === "enhanced" && (
             <div className="mt-3">
