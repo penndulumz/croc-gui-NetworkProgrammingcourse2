@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  INVALID_LAN_HOST_STATUS_MESSAGE,
   lanHostJoinOrigin,
   lanHostQrPayload,
   normalizeLanHostStatus,
+  readAndroidLanHostStatus,
+  resolveAndroidLanHostControl,
   type LanHostStatus,
 } from "./lan-host.ts";
 
@@ -78,4 +81,96 @@ test("normalizeLanHostStatus keeps the embedded relay ports Standard Mode needs"
     null,
   );
   assert.equal(normalizeLanHostStatus({ running: false, relay: { controlPort: 9009 } })?.relay, null);
+});
+
+/** The Android APK hosts from the phone, so the native bridge owns start/stop there. */
+function androidBridge(overrides: Record<string, unknown> = {}) {
+  const calls: string[] = [];
+  const bridge = {
+    isSupported: () => true,
+    start() {
+      calls.push("start");
+      return JSON.stringify({
+        running: true,
+        joinUrl: "https://192.168.1.23:3443/",
+        addresses: ["192.168.1.23"],
+        port: 3443,
+        host: "0.0.0.0",
+        certFingerprint: "abc123",
+        relay: null,
+      });
+    },
+    stop() {
+      calls.push("stop");
+      return JSON.stringify({ running: false, addresses: [] });
+    },
+    status() {
+      calls.push("status");
+      return JSON.stringify({ running: false, addresses: [] });
+    },
+    ...overrides,
+  };
+  return { bridge, calls };
+}
+
+test("the Android LAN Host control is offered only by the APK native bridge", () => {
+  assert.equal(resolveAndroidLanHostControl({}), null);
+  assert.equal(resolveAndroidLanHostControl({ CrocLanHost: {} }), null);
+  assert.equal(
+    resolveAndroidLanHostControl({
+      CrocLanHost: { start: () => "", stop: () => "", status: () => "" },
+    })?.constructor.name,
+    "Object",
+  );
+  // An older APK without the LAN Host interface must not render a dead toggle.
+  const { bridge } = androidBridge({ isSupported: () => false });
+  assert.equal(resolveAndroidLanHostControl({ CrocLanHost: bridge }), null);
+});
+
+test("the Android LAN Host control normalizes the native status payloads", async () => {
+  const { bridge, calls } = androidBridge();
+  const control = resolveAndroidLanHostControl({ CrocLanHost: bridge });
+  assert.ok(control);
+
+  const started = await control.start();
+  assert.deepEqual(started, {
+    running: true,
+    joinUrl: "https://192.168.1.23:3443/",
+    addresses: ["192.168.1.23"],
+    port: 3443,
+    host: "0.0.0.0",
+    certFingerprint: "abc123",
+    relay: null,
+  });
+  assert.equal((await control.stop()).running, false);
+  assert.equal((await control.status()).running, false);
+  assert.deepEqual(calls, ["start", "stop", "status"]);
+});
+
+test("a malformed native LAN Host payload is rejected instead of half-applied", async () => {
+  const { bridge } = androidBridge({ start: () => "not json" });
+  const control = resolveAndroidLanHostControl({ CrocLanHost: bridge });
+  assert.ok(control);
+  await assert.rejects(() => control.start(), new RegExp(INVALID_LAN_HOST_STATUS_MESSAGE));
+});
+
+test("the Android LAN Host status is readable synchronously for the first render", () => {
+  const { bridge } = androidBridge({
+    status: () =>
+      JSON.stringify({
+        running: true,
+        joinUrl: "https://192.168.1.23:3443/",
+        addresses: ["192.168.1.23"],
+        port: 3443,
+        host: "0.0.0.0",
+        certFingerprint: "abc123",
+        relay: null,
+        error: "Port 3443 is already in use.",
+      }),
+  });
+  const status = readAndroidLanHostStatus({ CrocLanHost: bridge });
+  assert.equal(status?.running, true);
+  assert.equal(status?.joinUrl, "https://192.168.1.23:3443/");
+  assert.equal(status?.error, "Port 3443 is already in use.");
+  assert.equal(readAndroidLanHostStatus({}), null);
 });

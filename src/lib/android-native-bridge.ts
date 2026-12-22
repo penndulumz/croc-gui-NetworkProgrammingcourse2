@@ -18,7 +18,28 @@ export interface AndroidNativeBridge {
 declare global {
   interface Window {
     CrocDirectTcp?: AndroidNativeBridge;
+    CrocLanHost?: AndroidLanHostBridge;
   }
+}
+
+/**
+ * Native LAN Host owned by the Android APK (`CrocLanHostBridge.java`).
+ *
+ * Android cannot run the Node server, so the phone hosts the Enhanced Mode
+ * relay itself: a plain-JDK HTTPS listener with a generated self-signed
+ * certificate, `/healthz`, `/api/lan-host` and a `/ws-dual`-compatible
+ * WebSocket endpoint. Every call is synchronous (like the TCP bridge) and
+ * returns the same status JSON the desktop LAN Host serves.
+ */
+export interface AndroidLanHostBridge {
+  /** Starts the HTTPS listener and returns its status snapshot as JSON. */
+  start(): string;
+  /** Stops the listener, closing the port and every peer socket. */
+  stop(): string;
+  /** Current status snapshot as JSON. */
+  status(): string;
+  /** False on APKs built before the LAN Host existed. */
+  isSupported?(): boolean;
 }
 
 export function hasAndroidFileSaver() {

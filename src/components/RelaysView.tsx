@@ -584,6 +584,7 @@ export function RelaysView({
         relayProfile={relayProfile}
         onChangeRelayProfile={onChangeRelayProfile}
         control={lanHostControl ?? null}
+        platform={androidDirectTcp ? "android" : "desktop"}
         onStatusChange={onLanHostStatusChange}
       />
 

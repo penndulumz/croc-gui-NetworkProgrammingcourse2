@@ -18,9 +18,12 @@ export interface LanHostCardProps {
   onChangeRelayProfile?: (profile: RelayProfileMode) => void;
   /**
    * Desktop only: start/stop the listener owned by the Electron main process.
+   * On Android the APK's native bridge provides the same control surface.
    * `null` in a browser or on a joined peer, which may only read the status.
    */
   control?: LanHostControl | null;
+  /** Which device owns the listener, so the copy matches the platform. */
+  platform?: "desktop" | "android";
   onStatusChange?: (status: LanHostStatus) => void;
 }
 
@@ -36,6 +39,7 @@ export function LanHostCard({
   relayProfile,
   onChangeRelayProfile,
   control,
+  platform,
   onStatusChange,
 }: LanHostCardProps) {
   const t = getTranslations(locale);
@@ -43,6 +47,7 @@ export function LanHostCard({
   const [pending, setPending] = useState<"start" | "stop" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const androidHost = platform === "android";
   const joinOrigin = lanHostJoinOrigin(status);
   const qrPayload = lanHostQrPayload(status);
   const running = status?.running === true;
@@ -126,7 +131,7 @@ export function LanHostCard({
             )}
           </div>
           <p className="mt-1 text-xs leading-relaxed text-[var(--cf-text-muted)]">
-            {t.relays.lanHostDesc}
+            {androidHost ? t.relays.lanHostAndroidDesc : t.relays.lanHostDesc}
           </p>
           {actionError && actionError !== status?.error && (
             <p role="alert" className="mt-2 text-xs font-semibold text-[var(--cf-danger)]">
@@ -193,8 +198,13 @@ export function LanHostCard({
                   <p className="mt-2 text-xs leading-relaxed text-[var(--cf-text-muted)]">
                     {t.relays.lanHostCertNote}
                   </p>
+                  {androidHost && (
+                    <p className="mt-2 text-xs leading-relaxed text-[var(--cf-text-muted)]">
+                      {t.relays.lanHostAndroidHint}
+                    </p>
+                  )}
 
-                  {onChangeRelayProfile && (
+                  {onChangeRelayProfile && !androidHost && (
                     <button
                       type="button"
                       onClick={() => onChangeRelayProfile("lan-host")}
@@ -226,11 +236,13 @@ export function LanHostCard({
               <p className="mt-1 text-xs leading-relaxed text-[var(--cf-text-muted)]">
                 {status.error
                   ? status.error
-                  : control
-                    ? t.relays.lanHostDesktopStoppedDesc
-                    : t.relays.lanHostStoppedDesc}
+                  : androidHost
+                    ? t.relays.lanHostAndroidStoppedDesc
+                    : control
+                      ? t.relays.lanHostDesktopStoppedDesc
+                      : t.relays.lanHostStoppedDesc}
               </p>
-              {control ? (
+              {androidHost ? null : control ? (
                 <p className="mt-2 text-xs leading-relaxed text-[var(--cf-text-muted)]">
                   {t.relays.lanHostDesktopHint}
                 </p>
