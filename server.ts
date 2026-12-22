@@ -59,6 +59,9 @@ function measureTcpRtt(host: string, port: number, timeoutMs = 2500): Promise<{ 
 
 export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) {
   const bridgeConfig = options.bridgeConfig ?? parseBridgeConfig(process.env);
+  if (bridgeConfig.configError) {
+    console.error(`[bridge] relay configuration error: ${bridgeConfig.configError}`);
+  }
   const dualRelayNode = new LocalDualRelayNode();
   const app = express();
 
@@ -97,6 +100,7 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
       localDualRelayURL: "/ws-dual",
       relayAddresses: bridgeConfig.relayHosts.map((host) => `${host}:${controlPort}`),
       relayPassword: bridgeConfig.relayPassword,
+      configError: bridgeConfig.configError ?? null,
     };
   };
 
@@ -133,6 +137,7 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
       })),
       localDualRelay: dualRelayNode.getStats(),
       allowedPorts: bridgeConfig.allowedPorts,
+      configError: bridgeConfig.configError ?? null,
     });
   });
 

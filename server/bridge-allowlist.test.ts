@@ -6,6 +6,7 @@ import {
   isPrivateOrLoopbackHost,
   parseBridgeConfig,
   resolveAllowedTarget,
+  type BridgeConfig,
 } from "./bridge-allowlist.ts";
 
 test("parseBridgeConfig falls back to official public Croc relays and ports", () => {
@@ -66,4 +67,37 @@ test("resolveAllowedTarget rejects non-numeric indices, out-of-range indices, an
   const badPort = resolveAllowedTarget(cfg, "0", "22");
   assert.equal(badPort.ok, false);
   if (!badPort.ok) assert.equal(badPort.statusCode, 403);
+});
+
+test("parseBridgeConfig accepts private hosts only when explicitly opted in", () => {
+  const cfg = parseBridgeConfig({
+    CROC_RELAY_HOSTS: "relay.example.org",
+    CROC_PRIVATE_RELAY_HOSTS: "192.168.1.50, 127.0.0.1",
+  });
+  assert.deepEqual(cfg.relayHosts, ["relay.example.org", "192.168.1.50", "127.0.0.1"]);
+  assert.deepEqual(cfg.privateRelayHosts, ["192.168.1.50", "127.0.0.1"]);
+  assert.equal(cfg.configError, undefined);
+});
+
+test("parseBridgeConfig surfaces an error instead of falling back when every explicit host is filtered", () => {
+  const cfg = parseBridgeConfig({ CROC_RELAY_HOSTS: "192.168.1.5, localhost" });
+  assert.deepEqual(cfg.relayHosts, []);
+  assert.ok(cfg.configError && cfg.configError.length > 0);
+});
+
+test("resolveAllowedTarget permits an opted-in private host and rejects an unopted one", () => {
+  const cfg = parseBridgeConfig({ CROC_PRIVATE_RELAY_HOSTS: "192.168.1.50" });
+  const allowed = resolveAllowedTarget(cfg, "0", "9009");
+  assert.equal(allowed.ok, true);
+  if (allowed.ok) assert.equal(allowed.host, "192.168.1.50");
+
+  const unopted: BridgeConfig = {
+    relayHosts: ["10.0.0.1"],
+    allowedPorts: ["9009"],
+    relayPassword: "pass123",
+    privateRelayHosts: [],
+  };
+  const denied = resolveAllowedTarget(unopted, "0", "9009");
+  assert.equal(denied.ok, false);
+  if (!denied.ok) assert.equal(denied.statusCode, 403);
 });
