@@ -24,6 +24,16 @@ export interface BridgeConfig {
   allowedPorts: string[];
   /** Public relay room authorization password */
   relayPassword: string;
+  /**
+   * Hosts the operator explicitly opted into private/LAN use via
+   * CROC_PRIVATE_RELAY_HOSTS. Only these may resolve to a private address.
+   */
+  privateRelayHosts: string[];
+  /**
+   * Set when explicit relay configuration produced no usable host. The server
+   * must surface this instead of silently falling back to the public pool.
+   */
+  configError?: string;
 }
 
 /** Official public Croc relays maintained by the upstream Croc project */
@@ -119,12 +129,36 @@ export function sanitizeRelayHost(raw: string): string | null {
 export function parseBridgeConfig(
   env: Record<string, string | undefined> = process.env,
 ): BridgeConfig {
-  const rawHosts = (env.CROC_RELAY_HOSTS || "")
-    .split(",")
-    .map((h) => sanitizeRelayHost(h))
-    .filter((h): h is string => Boolean(h) && !isPrivateOrLoopbackHost(h!));
+  const sanitizeList = (raw: string | undefined) =>
+    (raw || "")
+      .split(",")
+      .map((h) => sanitizeRelayHost(h))
+      .filter((h): h is string => Boolean(h));
 
-  const relayHosts = rawHosts.length > 0 ? Array.from(new Set(rawHosts)) : [...DEFAULT_PUBLIC_RELAY_HOSTS];
+  // Public/trusted hosts: private addresses are still filtered here. Private or
+  // LAN relays must be opted into explicitly through CROC_PRIVATE_RELAY_HOSTS.
+  const configuredHosts = sanitizeList(env.CROC_RELAY_HOSTS).filter(
+    (h) => !isPrivateOrLoopbackHost(h),
+  );
+  const privateRelayHosts = sanitizeList(env.CROC_PRIVATE_RELAY_HOSTS);
+
+  const explicitHosts = Array.from(new Set([...configuredHosts, ...privateRelayHosts]));
+  const hasExplicitConfig = Boolean(
+    (env.CROC_RELAY_HOSTS || "").trim() || (env.CROC_PRIVATE_RELAY_HOSTS || "").trim(),
+  );
+
+  let relayHosts: string[];
+  let configError: string | undefined;
+  if (explicitHosts.length > 0) {
+    relayHosts = explicitHosts;
+  } else if (hasExplicitConfig) {
+    relayHosts = [];
+    configError =
+      "CROC_RELAY_HOSTS/CROC_PRIVATE_RELAY_HOSTS produced no usable relay host. " +
+      "Private or loopback addresses must be listed in CROC_PRIVATE_RELAY_HOSTS.";
+  } else {
+    relayHosts = [...DEFAULT_PUBLIC_RELAY_HOSTS];
+  }
 
   const rawPorts = (env.CROC_ALLOWED_PORTS || "")
     .split(",")
@@ -135,7 +169,13 @@ export function parseBridgeConfig(
 
   const relayPassword = (env.CROC_RELAY_PASSWORD || "").trim() || PUBLIC_CROC_DEFAULT_PASS;
 
-  return { relayHosts, allowedPorts, relayPassword };
+  return {
+    relayHosts,
+    allowedPorts,
+    relayPassword,
+    privateRelayHosts: privateRelayHosts.filter((h) => relayHosts.includes(h)),
+    configError,
+  };
 }
 
 export type BridgeTargetResult =
@@ -174,7 +214,7 @@ export function resolveAllowedTarget(
   }
 
   const host = config.relayHosts[idx];
-  if (isPrivateOrLoopbackHost(host)) {
+  if (isPrivateOrLoopbackHost(host) && !config.privateRelayHosts.includes(host)) {
     return {
       ok: false,
       statusCode: 403,
