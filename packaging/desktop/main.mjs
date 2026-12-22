@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -13,6 +14,9 @@ const appDir = app.isPackaged
   : __dirname;
 const serverEntry = path.join(appDir, "server.mjs");
 const distDir = path.join(appDir, "dist");
+// Per-launch secret for the LAN Host start/stop endpoints. It never leaves this
+// process: the renderer asks through IPC and the preload bridge has no token.
+const lanHostControlToken = randomUUID();
 const windowIconPath = (() => {
   const preferred =
     process.platform === "win32"
@@ -93,6 +97,11 @@ async function startEmbeddedBridge(port) {
       NODE_ENV: "production",
       PORT: String(port),
       CROCFLOW_DIST_DIR: distDir,
+      // Start/stop control for the LAN Host: token-gated and loopback-only.
+      CROCFLOW_LAN_HOST_TOKEN: lanHostControlToken,
+      // Lets the server shut itself (and its LAN Host listener) down if this
+      // process crashes or is force-killed instead of quitting cleanly.
+      CROCFLOW_PARENT_PID: String(process.pid),
       ELECTRON_RUN_AS_NODE: "1",
     },
     stdio: ["ignore", "inherit", "pipe"],
@@ -155,6 +164,51 @@ function ensureEmbeddedBridge(port) {
   }
   return bridgeReady;
 }
+
+const EMPTY_LAN_HOST_STATUS = {
+  running: false,
+  joinUrl: null,
+  addresses: [],
+  port: null,
+  host: null,
+  certFingerprint: null,
+};
+
+/**
+ * Calls the LAN Host control routes on the embedded server over loopback.
+ *
+ * The renderer never sees the token or the HTTP surface: it goes through the
+ * three IPC handlers below. Failures are returned as a status snapshot with an
+ * `error` field so the UI can render them instead of an unhandled rejection.
+ */
+async function requestLanHost(pathname, method = "GET") {
+  const port = Number(process.env.CROCFLOW_PORT || "3000");
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}${pathname}`, {
+      method,
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${lanHostControlToken}` },
+    });
+    const payload = await response.json().catch(() => null);
+    if (payload && typeof payload === "object" && typeof payload.running === "boolean") {
+      return payload;
+    }
+    return {
+      ...EMPTY_LAN_HOST_STATUS,
+      error: (payload && typeof payload.error === "string" && payload.error) ||
+        `LAN Host request failed (HTTP ${response.status}).`,
+    };
+  } catch (err) {
+    return {
+      ...EMPTY_LAN_HOST_STATUS,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+ipcMain.handle("lan-host:start", () => requestLanHost("/api/lan-host/start", "POST"));
+ipcMain.handle("lan-host:stop", () => requestLanHost("/api/lan-host/stop", "POST"));
+ipcMain.handle("lan-host:status", () => requestLanHost("/api/lan-host"));
 
 async function createWindow() {
   const port = Number(process.env.CROCFLOW_PORT || "3000");

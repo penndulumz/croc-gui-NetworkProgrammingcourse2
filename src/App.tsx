@@ -33,6 +33,7 @@ import { parseShareLink } from "./lib/share-link";
 import {
   fetchLanHostStatus,
   readRuntimeLanHostStatus,
+  resolveDesktopLanHostControl,
   type LanHostStatus,
 } from "./lib/lan-host";
 import {
@@ -90,6 +91,9 @@ export const App: React.FC = () => {
   const [bridgeHealthy, setBridgeHealthy] = useState<boolean | null>(null);
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatusResponse | null>(null);
   const [lanHostStatus, setLanHostStatus] = useState<LanHostStatus | null>(null);
+  // Only the desktop shell exposes a start/stop surface; browsers and joined
+  // peers get `null` and stay read-only.
+  const lanHostControl = useMemo(() => resolveDesktopLanHostControl(), []);
   const [relayProfile, setRelayProfile] = useState<RelayProfileMode>(() =>
     hasNativeDirectTcp() ? "public" : loadRelayProfile(),
   );
@@ -181,6 +185,16 @@ export const App: React.FC = () => {
     setBridgeHealthy(null);
     void loadBridge();
   }, [loadBridge]);
+
+  // Starting or stopping the LAN Host changes what the server advertises (join
+  // address, LAN profile routing), so refresh the bridge snapshot too.
+  const handleLanHostStatusChange = useCallback(
+    (next: LanHostStatus) => {
+      setLanHostStatus(next);
+      void loadBridge();
+    },
+    [loadBridge],
+  );
 
   const handleToggleTheme = () => {
     setTheme((prev) => toggleThemeMode(prev));
@@ -316,6 +330,8 @@ export const App: React.FC = () => {
           onRefreshStatus={() => void loadBridge()}
           onBridgeOriginChanged={handleBridgeOriginChanged}
           lanHostStatus={lanHostStatus}
+          lanHostControl={lanHostControl}
+          onLanHostStatusChange={handleLanHostStatusChange}
         />
       ) : activeNav === "history" ? (
         <HistoryGroupView

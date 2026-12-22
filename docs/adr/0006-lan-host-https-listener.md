@@ -27,10 +27,13 @@ is regenerated only when the address set changes. It is never committed or shipp
   accept inbound TCP, and a LAN Host reuses the existing bridge/relay architecture.
 - **Automatic LAN discovery (mDNS/UDP broadcast)**: deferred. QR plus typeable `ip:port` is the
   first cut.
-- **HTTP start/stop endpoints for the LAN Host**: rejected. A joined browser must be able to read
-  the join address but must never be able to stop or hijack the host. Start/stop is owned by the
-  server process (environment configuration) and, later, the Electron shell over IPC with a
-  per-launch token. `GET /api/lan-host` and the `lanHost` field in runtime config are read-only.
+- **HTTP start/stop endpoints for the LAN Host**: kept, but gated. A joined browser must be able to read
+  the join address yet must never be able to stop or hijack the host. `GET /api/lan-host` and the `lanHost`
+  field in runtime config are read-only and public; `POST /api/lan-host/start` and `POST /api/lan-host/stop`
+  require **both** a loopback peer and the per-launch bearer token the desktop shell generates and passes to
+  the server (`CROCFLOW_LAN_HOST_TOKEN`). Without that token both routes answer 404, so a plain
+  `npm run dev` server keeps the earlier read-only behaviour. The token never leaves the main process: the
+  renderer asks through IPC and the sandboxed preload exposes only `start`/`stop`/`status`.
 
 ## Consequences
 
@@ -59,3 +62,8 @@ is regenerated only when the address set changes. It is never committed or shipp
   this Node listener and is a genuine re-implementation with its own certificate handling.
 - The LAN Host binds `0.0.0.0` on a configurable port and reports every reachable IPv4 address;
   machines without a LAN interface fall back to a loopback join address instead of failing.
+- The desktop shell owns the listener lifecycle. It spawns the server child with a per-launch control
+  token and a parent pid; quitting kills the child, and the child also watches the parent pid so a
+  crashed or force-killed shell takes the LAN Host listener (and its port) down with it. A start that
+  cannot bind its port is reported as a conflict naming the port, not as a silent no-op, and the
+  failure is visible in `GET /api/lan-host` as `error`.

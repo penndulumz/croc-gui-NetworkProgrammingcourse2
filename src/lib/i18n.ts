@@ -332,6 +332,12 @@ export interface Translations {
     lanHostUseProfileBtn: string;
     lanHostProfileActive: string;
     lanHostServerHint: string;
+    lanHostStartBtn: string;
+    lanHostStopBtn: string;
+    lanHostStartingBtn: string;
+    lanHostStoppingBtn: string;
+    lanHostDesktopHint: string;
+    lanHostDesktopStoppedDesc: string;
   };
   history: {
     title: string;
@@ -839,6 +845,12 @@ export const DICTIONARY: Record<Locale, Translations> = {
       lanHostUseProfileBtn: "Dùng LAN Host",
       lanHostProfileActive: "Đang dùng hồ sơ LAN Host",
       lanHostServerHint: "CROCFLOW_LAN_HOST=1 CROCFLOW_LAN_HOST_PORT=3443 npm run dev",
+      lanHostStartBtn: "Bật LAN Host",
+      lanHostStopBtn: "Tắt LAN Host",
+      lanHostStartingBtn: "Đang bật...",
+      lanHostStoppingBtn: "Đang tắt...",
+      lanHostDesktopHint: "Ứng dụng desktop bật/tắt máy chủ này ngay tại đây. Thiết bị khác trong mạng chỉ đọc được trạng thái, không thể bật/tắt.",
+      lanHostDesktopStoppedDesc: "Bật LAN Host để phát ứng dụng qua HTTPS cho các thiết bị cùng Wi-Fi. Khi tắt, địa chỉ tham gia và mã QR sẽ được xoá.",
     },
     history: {
       title: "Lịch sử & Nhóm làm việc",
@@ -1344,6 +1356,12 @@ export const DICTIONARY: Record<Locale, Translations> = {
       lanHostUseProfileBtn: "Use LAN Host",
       lanHostProfileActive: "LAN Host profile active",
       lanHostServerHint: "CROCFLOW_LAN_HOST=1 CROCFLOW_LAN_HOST_PORT=3443 npm run dev",
+      lanHostStartBtn: "Start LAN Host",
+      lanHostStopBtn: "Stop LAN Host",
+      lanHostStartingBtn: "Starting...",
+      lanHostStoppingBtn: "Stopping...",
+      lanHostDesktopHint: "The desktop app starts and stops this server here. Other devices on the network can only read its status.",
+      lanHostDesktopStoppedDesc: "Start the LAN Host to serve the app over HTTPS to devices on the same Wi-Fi. Stopping it clears the join address and QR code.",
     },
     history: {
       title: "History & Groups",
