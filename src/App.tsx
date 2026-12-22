@@ -13,6 +13,7 @@ import {
   extractBridgePublicConfig,
   fetchBridgeHealth,
   fetchBridgeStatus,
+  refreshRuntimeConfig,
   type BridgeStatusResponse,
 } from "./lib/bridge-client";
 import {
@@ -136,6 +137,9 @@ export const App: React.FC = () => {
   const loadBridge = useCallback(async (signal?: AbortSignal) => {
     try {
       await ensureRuntimeConfig(signal);
+      // A same-origin page already has `/config.js` from startup, but the LAN
+      // Host start/stop changes the advertised relay list at runtime.
+      await refreshRuntimeConfig(signal);
       const [healthy, status, lanHost] = await Promise.all([
         fetchBridgeHealth(signal),
         fetchBridgeStatus(signal),

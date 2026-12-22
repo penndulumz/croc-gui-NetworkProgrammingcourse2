@@ -65,6 +65,7 @@ async function createServer(options: {
       enabled: false,
       port: options.port ?? 0,
       certDir: options.certDir,
+      relayPorts: [0, 0, 0, 0, 0],
       ...(options.controlToken ? { controlToken: options.controlToken } : {}),
     },
   });

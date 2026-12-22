@@ -34,6 +34,18 @@ export interface BridgeConfig {
    * must surface this instead of silently falling back to the public pool.
    */
   configError?: string;
+  /**
+   * Server-owned loopback relay that the LAN Host starts. It is never populated
+   * from a client request or from environment variables: only the running LAN
+   * Host may set it, and only for relay index 0 on exactly these ports.
+   */
+  embeddedRelay?: EmbeddedRelayConfig;
+}
+
+export interface EmbeddedRelayConfig {
+  host: string;
+  /** Control port followed by every data port. */
+  ports: string[];
 }
 
 /** Official public Croc relays maintained by the upstream Croc project */
@@ -196,6 +208,20 @@ export function resolveAllowedTarget(
     return { ok: false, statusCode: 400, error: "Tham số relay phải là số nguyên dương" };
   }
   const idx = Number.parseInt(relayIdxStr, 10);
+  const portStr = (portParam ?? "9009").trim();
+
+  // The embedded LAN Host relay is server-owned and deliberately not part of
+  // the public allowlist: it resolves only for index 0 and only on the ports the
+  // relay actually bound. Any other index/port keeps the public SSRF rules.
+  if (idx === 0 && config.embeddedRelay?.ports.includes(portStr)) {
+    return {
+      ok: true,
+      host: config.embeddedRelay.host,
+      port: Number.parseInt(portStr, 10),
+      relayIndex: 0,
+    };
+  }
+
   if (idx < 0 || idx >= config.relayHosts.length) {
     return {
       ok: false,
@@ -204,7 +230,6 @@ export function resolveAllowedTarget(
     };
   }
 
-  const portStr = (portParam ?? "9009").trim();
   if (!config.allowedPorts.includes(portStr)) {
     return {
       ok: false,

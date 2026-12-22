@@ -194,10 +194,37 @@ export function bridgeWsURL(path: string, env?: BridgeOriginEnv): string {
   return deriveBridgeURL(location?.protocol ?? "http:", location?.host ?? "localhost:3000", path);
 }
 
+/**
+ * Join origin of a running LAN Host, read from the runtime config embedded in
+ * `/config.js` or refreshed from `/api/runtime-config`. Kept as a plain shape so
+ * this module does not depend on the LAN Host UI types.
+ */
+function runtimeLanHostJoinOrigin(): string | null {
+  if (typeof window === "undefined") return null;
+  const runtime = (
+    window as unknown as {
+      __CROC_RUNTIME_CONFIG__?: {
+        lanHost?: { running?: boolean; joinUrl?: string | null };
+      };
+    }
+  ).__CROC_RUNTIME_CONFIG__;
+  const lanHost = runtime?.lanHost;
+  if (!lanHost?.running || typeof lanHost.joinUrl !== "string") return null;
+  try {
+    return new URL(lanHost.joinUrl).origin;
+  } catch {
+    return null;
+  }
+}
+
 /** Origin used for shareable receive links: the Bridge Server when known, else the page. */
 export function shareLinkOrigin(env?: BridgeOriginEnv): string {
   const resolved = resolveBridgeOrigin(env);
-  if (resolved) return resolved;
   const { location } = resolveEnv(env);
+  const lanHostOrigin = runtimeLanHostJoinOrigin();
+  // Inside the host's own window resolveBridgeOrigin() is loopback, so copied
+  // links must point at the LAN join address instead of 127.0.0.1.
+  if (lanHostOrigin && (!resolved || resolved === location?.origin)) return lanHostOrigin;
+  if (resolved) return resolved;
   return location?.origin ?? "";
 }

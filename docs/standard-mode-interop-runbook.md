@@ -117,6 +117,20 @@ Pass criteria: a transfer still completes when the peer advertises no features (
 example `croc --classic` or a peer that sends `f: []`), and no error is reported for
 features CrocFlow does not implement.
 
+## 9. LAN Host embedded relay (offline)
+
+Start the LAN Host (desktop toggle, or `CROCFLOW_LAN_HOST=1 npm run dev`) and open
+the join address on the second device. While the host is active the runtime
+config advertises exactly one relay, `127.0.0.1:<controlPort>`, so Standard Mode
+index 0 resolves to the embedded Croc-wire relay on every peer. The relay binds
+loopback only; the Bridge Server resolves `/ws?relay=0&port=<port>` to it for its
+own control and data ports. No public relay or Internet connection is used.
+
+Acceptance: a Standard Mode transfer completes between the host window and the
+joined device with the WAN uplink disconnected. The relay password defaults to
+`pass123`, so a future `croc --relay 127.0.0.1:<controlPort> --pass pass123`
+peer can use the same wire protocol once the relay is exposed beyond loopback.
+
 ## Troubleshooting
 
 - **Peers never meet (no protocol error).** They are on different relays or using

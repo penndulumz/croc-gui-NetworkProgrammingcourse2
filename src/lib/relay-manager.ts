@@ -13,6 +13,19 @@ export function isLocalLabProfile(profile?: RelayProfileMode | null): boolean {
   return profile === "local-lab" || profile === "local-dual" || profile === "lan-host";
 }
 
+/** True for the LAN Host profile, whose Standard Mode runs over the embedded Croc relay. */
+export function isLanHostProfile(profile?: RelayProfileMode | null): boolean {
+  return profile === "lan-host";
+}
+
+/**
+ * Standard Mode through the LAN Host uses the embedded Croc-wire relay, so the
+ * "Standard still opens public relay sockets" warning must not be shown.
+ */
+export function standardModeUsesEmbeddedRelay(profile?: RelayProfileMode | null): boolean {
+  return isLanHostProfile(profile);
+}
+
 export interface RelayNodeEntry {
   id: string;
   name: string;

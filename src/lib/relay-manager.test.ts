@@ -15,6 +15,7 @@ import {
   saveRelayProfile,
   getRelayProfileEndpoints,
   isLocalLabProfile,
+  standardModeUsesEmbeddedRelay,
   rankRelaysByLatency,
   resolveRelaySelection,
   resolveStreamPairRtts,
@@ -80,6 +81,13 @@ test("saveRelayProfile persists 'lan-host' and loadRelayProfile retrieves it", (
 
 test("isLocalLabProfile treats the 'lan-host' profile as a local (offline) profile", () => {
   assert.equal(isLocalLabProfile("lan-host"), true);
+});
+
+test("Standard Mode only claims an offline relay for the LAN Host profile", () => {
+  assert.equal(standardModeUsesEmbeddedRelay("lan-host"), true);
+  assert.equal(standardModeUsesEmbeddedRelay("local-lab"), false);
+  assert.equal(standardModeUsesEmbeddedRelay("public"), false);
+  assert.equal(standardModeUsesEmbeddedRelay(undefined), false);
 });
 
 test("getRelayProfileEndpoints labels the 'lan-host' profile and keeps it on the local dual relay", () => {

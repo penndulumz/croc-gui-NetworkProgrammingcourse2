@@ -7,6 +7,13 @@ import { bridgeHttpURL } from "./bridge-origin";
  * ticket 07 can report exactly the same shape without pulling in Node/Electron
  * types.
  */
+export interface LanHostRelayInfo {
+  /** Loopback control port of the embedded Croc relay. */
+  controlPort: number;
+  /** Loopback data ports advertised in the relay banner. */
+  dataPorts: number[];
+}
+
 export interface LanHostStatus {
   running: boolean;
   /** Full URL a peer opens to load the app from this host, e.g. `https://192.168.1.10:3443/`. */
@@ -19,6 +26,8 @@ export interface LanHostStatus {
   host: string | null;
   /** SHA-256 of the self-signed certificate currently served. */
   certFingerprint: string | null;
+  /** Embedded Croc-wire relay used by Standard Mode while the host runs. */
+  relay: LanHostRelayInfo | null;
   /** Populated when the host failed to start. */
   error?: string;
 }
@@ -30,7 +39,27 @@ export const EMPTY_LAN_HOST_STATUS: LanHostStatus = {
   port: null,
   host: null,
   certFingerprint: null,
+  relay: null,
 };
+
+function normalizeLanHostRelay(raw: unknown): LanHostRelayInfo | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const record = raw as Record<string, unknown>;
+  const controlPort =
+    typeof record.controlPort === "number" &&
+    Number.isInteger(record.controlPort) &&
+    record.controlPort > 0
+      ? record.controlPort
+      : null;
+  if (controlPort === null) return null;
+  const dataPorts = Array.isArray(record.dataPorts)
+    ? record.dataPorts.filter(
+        (port): port is number =>
+          typeof port === "number" && Number.isInteger(port) && port > 0,
+      )
+    : [];
+  return { controlPort, dataPorts };
+}
 
 /**
  * Coerces an untrusted payload (runtime config, `/api/lan-host`, Android bridge)
@@ -57,6 +86,7 @@ export function normalizeLanHostStatus(raw: unknown): LanHostStatus | null {
     port,
     host: typeof record.host === "string" ? record.host : null,
     certFingerprint: typeof record.certFingerprint === "string" ? record.certFingerprint : null,
+    relay: running ? normalizeLanHostRelay(record.relay) : null,
   };
   if (typeof record.error === "string" && record.error) status.error = record.error;
   return status;

@@ -515,6 +515,7 @@ export interface Translations {
     switchToPublicTitle: string;
     standardLocalNoticeTitle: string;
     standardLocalNoticeBody: string;
+    standardLanHostNotice: string;
   };
 }
 
@@ -1028,6 +1029,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       switchToPublicTitle: "Đổi sang Public Croc Relays",
       standardLocalNoticeTitle: "Lưu ý khi dùng Chuẩn Croc v11 với Local Dual-Relay Lab:",
       standardLocalNoticeBody: "Chế độ Nâng cao chạy trực tiếp trên /ws-dual trong mạng LAN/offline; còn Chuẩn Croc v11 vẫn cần nối TCP tới cổng relay công cộng.",
+      standardLanHostNotice: "Chuẩn Croc v11 dùng relay Croc nhúng trong LAN Host này, nên không cần Internet hay relay công cộng.",
     },
   },
   en: {
@@ -1539,6 +1541,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       switchToPublicTitle: "Switch to Public Croc Relays",
       standardLocalNoticeTitle: "Using Standard Croc v11 with Local Dual-Relay Lab:",
       standardLocalNoticeBody: "Enhanced mode runs directly over /ws-dual in LAN/offline mode; Standard Croc v11 still opens TCP sockets to public relay ports.",
+      standardLanHostNotice: "Standard Croc v11 uses this LAN Host's embedded Croc relay, so no Internet or public relay is required.",
     },
   },
 };
