@@ -22,7 +22,7 @@ CrocFlow là ứng dụng truyền tệp, thư mục và văn bản mã hóa đ�
 | Mã hóa dữ liệu | AES-256-GCM (IV ngẫu nhiên 12 byte), nén `DEFLATE` thô | AES-256-GCM (IV ngẫu nhiên 12 byte cho mỗi thông điệp) |
 | Phân mảnh & toàn vẹn | Chunk `32 KiB`, mã băm `XXH64` toàn tệp, gộp tệp nhỏ | Chunk mặc định `64 KiB` (`16 KB` / `64 KB` / `256 KB`), `SHA-256` từng Chunk & toàn tệp |
 | Thư mục & khôi phục | Đóng gói theo khung Croc v11 | `FolderManifest` phân cấp + `ResumeCache` trên IndexedDB (`crocflow-resume-db`) |
-| Định tuyến Relay | Một Relay Node chọn theo `SHA-256(secret) % N` | Đơn kênh hoặc Dual-Relay (`alphaIdx`, `(alphaIdx + 1) % N` hoặc `/ws-dual`) + failover đối xứng |
+| Định tuyến Relay | Một Relay Node thống nhất: mục đầu tiên của danh sách cấu hình (`1.getcroc.com:9009`, cùng host với mặc định của CLI) hoặc Relay Hint trong liên kết chia sẻ | Đơn kênh hoặc Dual-Relay (`alphaIdx`, `(alphaIdx + 1) % N` hoặc `/ws-dual`) + failover đối xứng |
 | Chẩn đoán | Bảng Soi Giao Thức (bắt tay, tiến độ truyền) | Bảng Soi Giao Thức (mốc PAKE, số Chunk Alpha/Beta, RTT đo thực tế, trạng thái failover) |
 
 ## Kiến Trúc Hệ Thống
@@ -54,7 +54,7 @@ CrocFlow là ứng dụng truyền tệp, thư mục và văn bản mã hóa đ�
 +-----------------------------------------------------------------------------+
 ```
 
-- **Public Croc Relays**: Web/PWA và Electron Desktop kết nối qua `/ws` trên Bridge Server; Android APK sử dụng `CrocDirectTcpBridge.java` để mở kết nối TCP thuần trực tiếp tới `1.getcroc.com`–`4.getcroc.com` qua các cổng `9009–9017`. Ở Chế độ Nâng cao, Dual-Relay ghép cặp chỉ số relay xác định `(alphaIndex, (alphaIndex + 1) % N)` (tự thu gọn về một kênh Alpha nếu có ít hơn hai relay).
+- **Public Croc Relays**: Web/PWA và Electron Desktop kết nối qua `/ws` trên Bridge Server; Android APK sử dụng `CrocDirectTcpBridge.java` để mở kết nối TCP thuần trực tiếp tới `1.getcroc.com`–`4.getcroc.com` qua các cổng `9009–9017`. Chế độ Chuẩn luôn dùng Relay đầu tiên trong danh sách cấu hình (hoặc Relay Hint trong liên kết chia sẻ) để cả hai bên — kể cả `croc` CLI chưa cấu hình trên `croc.schollz.com:9009` — gặp nhau trong cùng một phòng. Ở Chế độ Nâng cao, Dual-Relay ghép cặp chỉ số relay xác định `(alphaIndex, (alphaIndex + 1) % N)` (tự thu gọn về một kênh Alpha nếu có ít hơn hai relay).
 - **Local Dual-Relay Lab**: Định tuyến Chế độ Nâng cao qua `/ws-dual` vào hai phòng tách biệt trong bộ nhớ (`alpha` và `beta`) thuộc `LocalDualRelayNode` (`server/local-dual-relay.ts`) để kiểm thử truyền hai kênh và chuyển lỗi trên mạng nội bộ hoặc khi ngoại tuyến.
 
 ## Mô Hình Bảo Mật

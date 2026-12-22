@@ -25,12 +25,11 @@ import {
 import { CrocSocket } from "./transport";
 import {
   connectRelay,
-  controlPort,
   isRelayConnectionError,
   measureRelayLatency,
   receiveControl,
-  relayAddress,
   sendControl,
+  standardRelayTarget,
 } from "./relay";
 import { normalizeOutgoingFileName, validateSenderInfo } from "./metadata";
 import { verifySink } from "./storage";
@@ -419,10 +418,9 @@ export async function sendFiles(options: {
   });
   protocolEventBus.setPakeStep("room", "active");
   const { room, passphrase } = await engine.codeComponents(secret);
-  const relayIndex = await engine.relayIndex(
-    secret,
-    settings.relayAddresses.length,
-  );
+  // Standard Mode always rendezvouses on the same Relay Node as the peer: the
+  // first configured relay (the CLI default host unless a Relay Hint is set).
+  const relayTarget = standardRelayTarget(settings);
   let control: CrocSocket | undefined;
   let data: CrocSocket[] = [];
   let key: Uint8Array | undefined;
@@ -433,8 +431,8 @@ export async function sendFiles(options: {
     const relay = await connectRelay(
       settings,
       room,
-      controlPort(relayAddress(settings, relayIndex)),
-      relayIndex,
+      relayTarget.port,
+      relayTarget.relayIndex,
       signal,
     );
     control = relay.socket;
@@ -444,7 +442,7 @@ export async function sendFiles(options: {
       mode: "standard",
       relay: "public",
       title: "Đã vào phòng Relay Croc v11",
-      detail: `${relayAddress(settings, relayIndex)} · Room ${room.slice(0, 8)}…`,
+      detail: `${relayTarget.address} · Room ${room.slice(0, 8)}…`,
     });
     callbacks.onStatus?.("Waiting for recipient…");
     await waitForHandshake(control, room, passphrase, signal);
@@ -518,7 +516,7 @@ export async function sendFiles(options: {
       settings,
       room,
       dataPorts(relay.banner),
-      relayIndex,
+      relayTarget.relayIndex,
       signal,
     );
 
@@ -915,10 +913,9 @@ export async function receiveFiles(options: {
   });
   protocolEventBus.setPakeStep("room", "active");
   const { room, passphrase } = await engine.codeComponents(secret);
-  const relayIndex = await engine.relayIndex(
-    secret,
-    settings.relayAddresses.length,
-  );
+  // Standard Mode always rendezvouses on the same Relay Node as the peer: the
+  // first configured relay (the CLI default host unless a Relay Hint is set).
+  const relayTarget = standardRelayTarget(settings);
   let control: CrocSocket | undefined;
   let data: CrocSocket[] = [];
   let key: Uint8Array | undefined;
@@ -930,8 +927,8 @@ export async function receiveFiles(options: {
     const relay = await connectRelay(
       settings,
       room,
-      controlPort(relayAddress(settings, relayIndex)),
-      relayIndex,
+      relayTarget.port,
+      relayTarget.relayIndex,
       signal,
     );
     control = relay.socket;
@@ -1012,7 +1009,7 @@ export async function receiveFiles(options: {
       settings,
       room,
       dataPorts(relay.banner),
-      relayIndex,
+      relayTarget.relayIndex,
       signal,
     );
     await sendControl(

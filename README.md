@@ -22,7 +22,7 @@ CrocFlow is a cross-platform, end-to-end encrypted file, folder, and text transf
 | Payload encryption | AES-256-GCM (12-byte random IV), raw `DEFLATE` | AES-256-GCM (12-byte random IV per message) |
 | Chunking & integrity | `32 KiB` chunks, `XXH64` file digest, small-file bundling | `64 KiB` default (`16 KB` / `64 KB` / `256 KB`), per-chunk & file `SHA-256` |
 | Folder & resume | Croc v11 bundle framing | Hierarchical `FolderManifest` + IndexedDB `ResumeCache` (`crocflow-resume-db`) |
-| Relay routing | Single Relay Node selected via `SHA-256(secret) % N` | Single or Dual-Relay (`alphaIdx`, `(alphaIdx + 1) % N` or `/ws-dual`) + symmetric failover |
+| Relay routing | One agreed Relay Node: configured list index 0 (`1.getcroc.com:9009`, same host as the CLI default), or the Relay Hint from the share link | Single or Dual-Relay (`alphaIdx`, `(alphaIdx + 1) % N` or `/ws-dual`) + symmetric failover |
 | Diagnostics | Protocol Inspector (handshake, transfer progress) | Protocol Inspector (PAKE milestones, Alpha/Beta chunk counters, measured RTT, failover state) |
 
 ## System Architecture
@@ -54,7 +54,7 @@ CrocFlow is a cross-platform, end-to-end encrypted file, folder, and text transf
 +-----------------------------------------------------------------------------+
 ```
 
-- **Public Croc Relays**: Web/PWA and Electron Desktop connect through `/ws` on the Bridge Server; the Android APK uses `CrocDirectTcpBridge.java` to open raw TCP connections directly to `1.getcroc.com`–`4.getcroc.com` on ports `9009–9017`. In Enhanced Mode, Dual-Relay Transfer pairs deterministic relay indices `(alphaIndex, (alphaIndex + 1) % N)` (collapsing to single-lane Alpha if fewer than two relays are configured).
+- **Public Croc Relays**: Web/PWA and Electron Desktop connect through `/ws` on the Bridge Server; the Android APK uses `CrocDirectTcpBridge.java` to open raw TCP connections directly to `1.getcroc.com`–`4.getcroc.com` on ports `9009–9017`. Standard Mode always uses the first configured relay (or the Relay Hint carried by the share link) so both peers — including an unconfigured `croc` CLI peer on `croc.schollz.com:9009` — meet in the same room. In Enhanced Mode, Dual-Relay Transfer pairs deterministic relay indices `(alphaIndex, (alphaIndex + 1) % N)` (collapsing to single-lane Alpha if fewer than two relays are configured).
 - **Local Dual-Relay Lab**: Routes Enhanced Mode over `/ws-dual` into isolated in-memory `alpha` and `beta` rooms in `LocalDualRelayNode` (`server/local-dual-relay.ts`) for deterministic dual-lane and failover execution on offline or restricted networks.
 
 ## Security Model
@@ -120,3 +120,4 @@ Architecture Decision Records and Domain Reference:
 - [ADR 0003: Unified Node.js Bridge Server and Local Dual-Relay Lab](docs/adr/0003-embedded-bridge-and-local-dual-relay.md)
 - [ADR 0004: Relay-Profile-Aware Dual-Relay Transport and Handshake](docs/adr/0004-enhanced-dual-relay-transport-and-handshake.md)
 - [ADR 0005: Native Android Direct Transport to Public Croc Relays](docs/adr/0005-android-direct-public-relay-transport.md)
+- [Standard Mode interop acceptance runbook](docs/standard-mode-interop-runbook.md)

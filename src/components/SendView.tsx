@@ -171,8 +171,10 @@ export function SendView({
     [relayHint, bridgeConfig],
   );
 
-  // Sinh Codephrase tối ưu độ trễ cho Standard Mode và Enhanced Mode khi dùng Hồ Sơ Relay Public Croc Relays:
-  // chọn trước Relay Node có RTT thấp nhất rồi tìm Codephrase có hàm băm relayIndex trỏ đúng vào nút đó.
+  // Sinh Codephrase tối ưu độ trễ cho Enhanced Mode khi dùng Hồ Sơ Relay Public Croc Relays:
+  // chọn trước Relay Node Alpha có RTT thấp nhất rồi tìm Codephrase có hàm băm relayIndex trỏ đúng vào nút đó.
+  // Standard Mode không điều hướng theo hàm băm nữa: cả hai vai trò luôn gặp nhau ở Relay Node đầu tiên
+  // (hoặc Relay Hint trong liên kết chia sẻ), nên không cần tối ưu Codephrase cho Chế độ Chuẩn.
   const autoGenerateCode = useCallback(
     async (targetMode: SendMode = mode, probeIfMissing = false) => {
       const seq = ++codeGenSeqRef.current;
@@ -188,10 +190,11 @@ export function SendView({
         return;
       }
       const shouldOptimizePublic =
+        targetMode === "enhanced" &&
+        targetFastestRelayRef.current &&
         !relayHint &&
         !isLocalLabProfile(relayProfile) &&
-        relayAddresses.length > 0 &&
-        (targetMode === "standard" || targetFastestRelayRef.current);
+        relayAddresses.length > 0;
       if (shouldOptimizePublic) {
         let latencies = loadRelayLatencies();
         let fastest = findFastestRelay(latencies, relayAddresses);
