@@ -5,6 +5,7 @@ import WebSocket from "ws";
 import { createCrocFlowServer } from "../../../server";
 import { LocalDualRelayNode } from "../../../server/local-dual-relay";
 import {
+  prepareEnhancedRelayContext,
   receiveEnhancedTransfer,
   resolvePublicDualRelayPlan,
   sendEnhancedTransfer,
@@ -769,6 +770,22 @@ test("Enhanced Dual-Relay finishes cleanly even when Beta is faster and complete
     (server.httpServer as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
     await server.close();
   }
+});
+
+test("Enhanced Mode forwards a Custom Relay allowlist index to the public relay transport", async () => {
+  const context = await prepareEnhancedRelayContext({
+    codephrase: "4281-custom-relay-session",
+    relayProfile: "public",
+    bridgeConfig: {
+      relayAddresses: ["relay.campus.edu:9010"],
+      relayPassword: "lab-secret",
+      relayIndexes: [2],
+    },
+    latencies: {},
+  });
+  assert.deepEqual(context.publicRelaySettings?.relayAddresses, ["relay.campus.edu:9010"]);
+  assert.deepEqual(context.publicRelaySettings?.relayIndexes, [2]);
+  assert.equal(context.publicRelaySettings?.relayPassword, "lab-secret");
 });
 
 test("Enhanced Dual-Relay with relayProfile='public' and 1 relay narrows to single-lane Alpha without dialing Beta", async () => {

@@ -44,17 +44,20 @@ import {
   type FileProgress,
 } from "../lib/metrics";
 import {
-  extractRelayHost,
+  customRelayAddress,
+  customRelayNotAllowedMessage,
   findFastestRelay,
   isLocalLabProfile,
+  loadCustomRelays,
   loadRelayLatencies,
   probePublicRelays,
+  relayHintFromSelection,
   resolveRelaySelection,
+  type CustomRelayConfig,
   type RelayHint,
   type RelayProfileMode,
 } from "../lib/relay-manager";
 import { buildShareLink, sanitizeCodephraseInput } from "../lib/share-link";
-import { controlPort } from "../protocol/croc/relay";
 import type { Locale } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
 import { ModeSelector } from "./ModeSelector";
@@ -99,6 +102,7 @@ export function SendView({
   const [dualRelay, setDualRelay] = useState(true);
   const [targetFastestRelay, setTargetFastestRelay] = useState(true);
   const [selectedRelayAddress, setSelectedRelayAddress] = useState("");
+  const [customRelays] = useState<CustomRelayConfig[]>(() => loadCustomRelays());
   const [chunkSize, setChunkSize] = useState<number>(64 * 1024);
   const [optimizedRelay, setOptimizedRelay] = useState<{
     index: number;
@@ -153,13 +157,13 @@ export function SendView({
   // Explicit Relay Selection for this Transfer Session. The chosen relay travels in the
   // share link/QR so the receiver joins the same Relay Node; empty means the public pool.
   const relayHint = useMemo<RelayHint | null>(() => {
-    if (!selectedRelayAddress || !bridgeConfig || isLocalLabProfile(relayProfile)) return null;
-    return {
-      host: extractRelayHost(selectedRelayAddress),
-      port: controlPort(selectedRelayAddress),
-      password: bridgeConfig.relayPassword,
-    };
-  }, [selectedRelayAddress, bridgeConfig, relayProfile]);
+    if (!selectedRelayAddress || isLocalLabProfile(relayProfile)) return null;
+    return relayHintFromSelection({
+      address: selectedRelayAddress,
+      customRelays,
+      relayPassword: bridgeConfig?.relayPassword ?? "",
+    });
+  }, [selectedRelayAddress, customRelays, bridgeConfig, relayProfile]);
 
   const relaySelection = useMemo(
     () =>
@@ -167,8 +171,24 @@ export function SendView({
         relayHint,
         relayAddresses: bridgeConfig?.relayAddresses ?? [],
         relayPassword: bridgeConfig?.relayPassword ?? "",
+        directTcp: hasNativeDirectTcp(),
       }),
     [relayHint, bridgeConfig],
+  );
+
+  // A Custom Relay the Bridge Server has not allowlisted must fail loudly, not silently
+  // fall back to a public relay at index 0.
+  const relayNotAllowedMessage =
+    relaySelection.relayHintApplied && !relaySelection.relayHintAllowed
+      ? customRelayNotAllowedMessage(locale, relaySelection.relayAddresses[0] ?? "")
+      : null;
+
+  const customRelayOptions = useMemo(
+    () =>
+      customRelays.filter(
+        (relay) => !(bridgeConfig?.relayAddresses ?? []).includes(customRelayAddress(relay)),
+      ),
+    [customRelays, bridgeConfig],
   );
 
   // Sinh Codephrase tối ưu độ trễ cho Enhanced Mode khi dùng Hồ Sơ Relay Public Croc Relays:
@@ -384,6 +404,10 @@ export function SendView({
       setErrorText(t.send.invalidCodeError);
       return;
     }
+    if (relayNotAllowedMessage) {
+      setErrorText(relayNotAllowedMessage);
+      return;
+    }
     userEditedCodeRef.current = true;
 
     if (mode === "standard") {
@@ -426,6 +450,7 @@ export function SendView({
             relayAddresses: relaySelection.relayAddresses,
             relayPassword: relaySelection.relayPassword,
             storeAPI: "",
+            relayIndexes: relaySelection.relayIndexes,
           },
           signal: controller.signal,
           callbacks: {
@@ -490,6 +515,7 @@ export function SendView({
           ? {
               relayAddresses: relaySelection.relayAddresses,
               relayPassword: relaySelection.relayPassword,
+              relayIndexes: relaySelection.relayIndexes,
             }
           : bridgeConfig,
         latencies: loadRelayLatencies(),
@@ -998,6 +1024,15 @@ export function SendView({
                         {address}
                       </option>
                     ))}
+                    {customRelayOptions.length > 0 && (
+                      <optgroup label={t.send.relaySelectCustomGroup}>
+                        {customRelayOptions.map((relay) => (
+                          <option key={relay.id} value={customRelayAddress(relay)}>
+                            {relay.name} ({customRelayAddress(relay)})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                 </div>
               )}
@@ -1046,6 +1081,14 @@ export function SendView({
               </button>
             </div>
           </div>
+          {relayNotAllowedMessage && (
+            <p
+              role="alert"
+              className="mt-3 rounded-xl border border-[var(--cf-warning)]/35 bg-[var(--cf-warning-soft)] px-3 py-2 text-xs font-medium leading-relaxed text-[var(--cf-warning)]"
+            >
+              {relayNotAllowedMessage}
+            </p>
+          )}
         </div>
 
         {/* QR & Share Modal */}

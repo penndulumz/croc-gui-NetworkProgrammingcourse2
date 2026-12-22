@@ -9,12 +9,13 @@ import {
 import { resolveRelaySelection } from "../../lib/relay-manager";
 import type { TransferSettings } from "./types";
 
-function settings(config: BridgePublicConfig): TransferSettings {
+function settings(config: BridgePublicConfig & { relayIndexes?: number[] }): TransferSettings {
   return {
     bridgeURL: "ws://localhost/ws",
     relayAddresses: config.relayAddresses,
     relayPassword: config.relayPassword,
     storeAPI: "",
+    relayIndexes: config.relayIndexes,
   };
 }
 
@@ -77,4 +78,28 @@ test("a Relay Hint from the share link overrides the default Relay Node for the 
   assert.equal(target.address, "relay.campus.edu:9010");
   assert.equal(target.port, "9010");
   assert.equal(target.relayIndex, 0);
+});
+
+test("a custom relay session dials its Bridge Server allowlist index, not public index 0", () => {
+  const selection = resolveRelaySelection({
+    relayHint: { host: "relay.campus.edu", port: "9010", password: "lab-secret" },
+    relayAddresses: ["1.getcroc.com:9009", "relay.campus.edu:9010", "3.getcroc.com:9009"],
+    relayPassword: "pass123",
+  });
+  const target = standardRelayTarget(settings(selection));
+  assert.equal(target.address, "relay.campus.edu:9010");
+  assert.equal(target.port, "9010");
+  // `relayIndex` addresses the session's single-entry list; the bridge dials the allowlisted index.
+  assert.equal(target.relayIndex, 0);
+  assert.equal(target.bridgeRelayIndex, 1);
+});
+
+test("without a Relay Hint the bridge index equals the public relay index", () => {
+  const selection = resolveRelaySelection({
+    relayHint: null,
+    relayAddresses: publicPool.relayAddresses,
+    relayPassword: publicPool.relayPassword,
+  });
+  const target = standardRelayTarget(settings(selection));
+  assert.equal(target.bridgeRelayIndex, 0);
 });

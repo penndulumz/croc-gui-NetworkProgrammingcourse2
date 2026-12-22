@@ -133,6 +133,8 @@ export interface PublicRelaySettings {
   bridgeURL: string;
   relayAddresses: string[];
   relayPassword: string;
+  /** Bridge Server allowlist index per `relayAddresses` entry (Custom Relay sessions). */
+  relayIndexes?: number[];
 }
 
 export interface PublicDualRelayPlan {
@@ -433,7 +435,7 @@ export async function resolvePublicDualRelayPlan(
 export async function prepareEnhancedRelayContext(params: {
   codephrase: string;
   relayProfile: RelayProfileMode;
-  bridgeConfig: { relayAddresses: string[]; relayPassword: string } | null;
+  bridgeConfig: { relayAddresses: string[]; relayPassword: string; relayIndexes?: number[] } | null;
   latencies: Record<string, number | null>;
   locale?: "vi" | "en";
 }): Promise<{
@@ -456,6 +458,7 @@ export async function prepareEnhancedRelayContext(params: {
       bridgeURL: bridgeWsURL("/ws"),
       relayAddresses: bridgeConfig.relayAddresses,
       relayPassword: bridgeConfig.relayPassword,
+      relayIndexes: bridgeConfig.relayIndexes,
     },
     streamPairRtts: resolveStreamPairRtts({
       relayProfile,
@@ -614,6 +617,7 @@ async function openPublicCrocChannel(params: {
         relayAddresses: params.publicRelaySettings.relayAddresses,
         relayPassword: params.publicRelaySettings.relayPassword,
         storeAPI: "",
+        relayIndexes: params.publicRelaySettings.relayIndexes,
       },
       `${params.room}-${params.lane}`,
       params.port,

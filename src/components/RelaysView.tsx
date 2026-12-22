@@ -2,21 +2,35 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   CheckCircle2,
+  Copy,
   Globe,
   Link2,
+  Pencil,
+  Plus,
   Radio,
   RefreshCw,
   Server,
   ShieldCheck,
   Terminal,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import type { BridgePublicConfig, RelayClusterStatus } from "../lib/bridge-client";
 import {
+  customRelayAddress,
+  customRelayNotAllowedMessage,
+  deleteCustomRelay,
   isLocalLabProfile,
+  isValidCustomRelayHost,
+  isValidCustomRelayPort,
+  loadCustomRelays,
   pingRelayNode,
   rankRelaysByLatency,
+  resolveCustomRelayIndex,
+  saveCustomRelays,
   saveRelayLatencies,
+  upsertCustomRelay,
+  type CustomRelayConfig,
   type RelayNodeEntry,
   type RelayProfileMode,
 } from "../lib/relay-manager";
@@ -47,6 +61,7 @@ export interface RelaysViewProps {
 function buildInitialNodes(
   bridgeConfig: BridgePublicConfig | null,
   t: Translations,
+  customRelays: CustomRelayConfig[] = [],
 ): RelayNodeEntry[] {
   const nodes: RelayNodeEntry[] = hasNativeDirectTcp()
     ? []
@@ -91,6 +106,19 @@ function buildInitialNodes(
     });
   });
 
+  customRelays.forEach((relay) => {
+    nodes.push({
+      id: `custom-${relay.id}`,
+      name: relay.name,
+      host: relay.host,
+      port: relay.port,
+      address: customRelayAddress(relay),
+      kind: "custom",
+      rttMs: null,
+      status: "idle",
+    });
+  });
+
   return nodes;
 }
 
@@ -110,10 +138,124 @@ export function RelaysView({
 }: RelaysViewProps) {
   const t = getTranslations(locale);
   const androidDirectTcp = hasNativeDirectTcp();
+  const [customRelays, setCustomRelays] = useState<CustomRelayConfig[]>(() => loadCustomRelays());
   const [nodes, setNodes] = useState<RelayNodeEntry[]>(() =>
-    buildInitialNodes(bridgeConfig, t),
+    buildInitialNodes(bridgeConfig, t, loadCustomRelays()),
   );
   const [probing, setProbing] = useState(false);
+  const [customDraft, setCustomDraft] = useState<{
+    id?: string;
+    name: string;
+    host: string;
+    port: string;
+    password: string;
+  } | null>(null);
+  const [customError, setCustomError] = useState<"host" | "port" | null>(null);
+  const [copiedGuide, setCopiedGuide] = useState<string | null>(null);
+
+  const relayAddresses = bridgeConfig?.relayAddresses ?? [];
+  const isCustomRelayAllowed = (relay: CustomRelayConfig): boolean =>
+    androidDirectTcp || !bridgeConfig || resolveCustomRelayIndex({ relay, relayAddresses }).ok;
+
+  const mergeCustomRelays = useCallback(
+    (next: CustomRelayConfig[]) => {
+      setCustomRelays(next);
+      saveCustomRelays(next);
+      setNodes((prev) => {
+        const prevMap = new Map(prev.map((n) => [n.id, n]));
+        return buildInitialNodes(bridgeConfig, getTranslations(locale), next).map((fresh) => {
+          const old = prevMap.get(fresh.id);
+          return old ? { ...fresh, rttMs: old.rttMs, status: old.status, error: old.error } : fresh;
+        });
+      });
+    },
+    [bridgeConfig, locale],
+  );
+
+  const handleSaveCustomRelay = (e: React.FormEvent) => {
+    e.preventDefault();
+    const draft = customDraft ?? { name: "", host: "", port: "", password: "" };
+    if (!isValidCustomRelayHost(draft.host)) {
+      setCustomError("host");
+      return;
+    }
+    if (!isValidCustomRelayPort(draft.port)) {
+      setCustomError("port");
+      return;
+    }
+    mergeCustomRelays(upsertCustomRelay(customRelays, draft));
+    setCustomDraft(null);
+    setCustomError(null);
+  };
+
+  const handleEditCustomRelay = (relay: CustomRelayConfig) => {
+    setCustomDraft({ ...relay });
+    setCustomError(null);
+  };
+
+  const handleDeleteCustomRelay = (relay: CustomRelayConfig) => {
+    mergeCustomRelays(deleteCustomRelay(customRelays, relay.id));
+    if (customDraft?.id === relay.id) setCustomDraft(null);
+  };
+
+  const handleProbeCustomRelay = async (relay: CustomRelayConfig) => {
+    const nodeId = `custom-${relay.id}`;
+    setNodes((prev) =>
+      prev.map((n) => (n.id === nodeId ? { ...n, status: "probing", error: undefined } : n)),
+    );
+    try {
+      const res = await pingRelayNode(
+        {
+          id: nodeId,
+          name: relay.name,
+          host: relay.host,
+          port: relay.port,
+          address: customRelayAddress(relay),
+          kind: "custom",
+          rttMs: null,
+          status: "probing",
+        },
+        { relayAddresses, locale },
+      );
+      setNodes((prev) =>
+        prev.map((n) =>
+          n.id === nodeId
+            ? {
+                ...n,
+                rttMs: res.rttMs,
+                status: res.ok ? "online" : "offline",
+                error: res.error,
+              }
+            : n,
+        ),
+      );
+    } catch (err) {
+      setNodes((prev) =>
+        prev.map((n) =>
+          n.id === nodeId
+            ? {
+                ...n,
+                rttMs: null,
+                status: "offline",
+                error: err instanceof Error ? err.message : t.relays.pingError,
+              }
+            : n,
+        ),
+      );
+    }
+  };
+
+  const copyGuide = async (label: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedGuide(label);
+      window.setTimeout(() => {
+        setCopiedGuide((prev) => (prev === label ? null : prev));
+      }, 1800);
+    } catch {
+      // Clipboard access can be denied; the snippet stays selectable in the UI.
+    }
+  };
 
   const [savedOrigin, setSavedOrigin] = useState<string | null>(() => loadSavedBridgeOrigin());
   const [originInput, setOriginInput] = useState<string>(
@@ -172,23 +314,26 @@ export function RelaysView({
     const trans = getTranslations(locale);
     setNodes((prev) => {
       const prevMap = new Map(prev.map((n) => [n.id, n]));
-      return buildInitialNodes(bridgeConfig, trans).map((fresh) => {
+      return buildInitialNodes(bridgeConfig, trans, customRelays).map((fresh) => {
         const old = prevMap.get(fresh.id);
         return old ? { ...fresh, rttMs: old.rttMs, status: old.status, error: old.error } : fresh;
       });
     });
-  }, [bridgeConfig, locale]);
+  }, [bridgeConfig, locale, customRelays]);
 
   const handleProbeAll = useCallback(async () => {
     const trans = getTranslations(locale);
     setProbing(true);
     setNodes((prev) => prev.map((n) => ({ ...n, status: "probing", error: undefined })));
 
-    const current = buildInitialNodes(bridgeConfig, trans);
+    const current = buildInitialNodes(bridgeConfig, trans, customRelays);
     const probed = await Promise.all(
       current.map(async (node): Promise<RelayNodeEntry> => {
         try {
-          const res = await pingRelayNode(node);
+          const res = await pingRelayNode(node, {
+            relayAddresses: bridgeConfig?.relayAddresses ?? [],
+            locale,
+          });
           return {
             ...node,
             rttMs: res.rttMs,
@@ -222,9 +367,14 @@ export function RelaysView({
     setNodes(rankRelaysByLatency(probed));
     onRefreshStatus();
     setProbing(false);
-  }, [bridgeConfig, onRefreshStatus, locale]);
+  }, [bridgeConfig, onRefreshStatus, locale, customRelays]);
 
   const localProfileActive = isLocalLabProfile(relayProfile);
+
+  // Copyable self-host snippets: official `croc relay` plus the Bridge Server opt-in.
+  const selfHostCommand = "croc relay --ports 9009,9010,9011,9012,9013 --pass <your-password>";
+  const selfHostServerEnv =
+    "CROC_PRIVATE_RELAY_HOSTS=192.168.1.50 CROC_ALLOWED_PORTS=9009,9010,9011,9012,9013 CROC_RELAY_PASSWORD=<your-password> npm run dev";
 
   return (
     <div className="space-y-6">
@@ -557,7 +707,7 @@ export function RelaysView({
                   </td>
                   <td className="px-5 py-3.5 text-right whitespace-nowrap">
                     <span className="inline-flex items-center rounded-md bg-[var(--cf-surface-muted)] px-2 py-0.5 font-mono text-xs text-[var(--cf-text-muted)]">
-                      {t.relays.defaultTag}
+                      {node.kind === "custom" ? t.relays.customTag : t.relays.defaultTag}
                     </span>
                   </td>
                 </tr>
@@ -567,46 +717,292 @@ export function RelaysView({
         </div>
       </section>
 
-      {/* Read-only Self-Hosted Relay Allowlist Explanation */}
-      {!androidDirectTcp && (
-        <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5 sm:p-6">
-          <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cf-surface-muted)] text-[var(--cf-primary)]">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="font-display text-sm font-semibold text-[var(--cf-text)]">
-                {t.relays.selfHostedTitle}
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--cf-text-muted)]">
-                {t.relays.selfHostedDesc}
-              </p>
-
-              <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] px-3.5 py-2.5">
-                <div className="flex items-center gap-2 font-mono text-xs text-[var(--cf-text)]">
-                  <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--cf-text-muted)]" aria-hidden="true" />
-                  <code className="whitespace-nowrap">
-                    CROC_RELAY_HOSTS=relay1.example.com,relay2.example.com CROC_ALLOWED_PORTS=9009,9010 CROC_RELAY_PASSWORD=pass123 npm run dev
-                  </code>
-                </div>
-              </div>
-
-              {bridgeConfig && bridgeConfig.relayAddresses.length > 0 && (
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  {bridgeConfig.relayAddresses.map((addr) => (
-                    <span
-                      key={addr}
-                      className="rounded-lg border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] px-2 py-1 font-mono text-xs text-[var(--cf-text-muted)]"
-                    >
-                      {addr}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+      {/* Custom Relays: add / edit / delete / probe, persisted locally */}
+      <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5 sm:p-6">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cf-surface-muted)] text-[var(--cf-primary)]">
+            <Server className="h-4 w-4" aria-hidden="true" />
           </div>
-        </section>
-      )}
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-sm font-semibold text-[var(--cf-text)]">
+              {t.relays.customTitle}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--cf-text-muted)]">
+              {t.relays.customDesc}
+            </p>
+
+            {customRelays.length === 0 ? (
+              <p className="mt-3 text-xs text-[var(--cf-text-muted)]">{t.relays.customEmpty}</p>
+            ) : (
+              <ul className="mt-3 divide-y divide-[var(--cf-border)] rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)]">
+                {customRelays.map((relay) => {
+                  const node = nodes.find((n) => n.id === `custom-${relay.id}`);
+                  const allowed = isCustomRelayAllowed(relay);
+                  return (
+                    <li
+                      key={relay.id}
+                      className="flex flex-wrap items-start justify-between gap-3 px-3.5 py-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[var(--cf-text)]">
+                          {relay.name}
+                        </div>
+                        <div className="font-mono text-xs text-[var(--cf-text-muted)]">
+                          {customRelayAddress(relay)}
+                        </div>
+                        {!allowed && (
+                          <p
+                            role="alert"
+                            className="mt-1 max-w-xl text-xs leading-relaxed text-[var(--cf-warning)]"
+                          >
+                            {customRelayNotAllowedMessage(locale, customRelayAddress(relay))}
+                          </p>
+                        )}
+                        {allowed && node?.error && (
+                          <p className="mt-1 text-xs text-[var(--cf-warning)]">{node.error}</p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs tabular-nums text-[var(--cf-text-muted)]">
+                          {node?.status === "probing"
+                            ? t.relays.measuring
+                            : node?.rttMs != null
+                              ? `${node.rttMs} ${t.relays.latencyMs}`
+                              : "—"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleProbeCustomRelay(relay)}
+                          disabled={node?.status === "probing"}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] disabled:opacity-60 transition-colors"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 ${node?.status === "probing" ? "animate-spin" : ""}`}
+                            aria-hidden="true"
+                          />
+                          {t.relays.customProbeBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEditCustomRelay(relay)}
+                          aria-label={`${t.relays.customEditBtn} ${relay.name}`}
+                          title={t.relays.customEditBtn}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] transition-colors"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCustomRelay(relay)}
+                          aria-label={`${t.relays.customDeleteBtn} ${relay.name}`}
+                          title={t.relays.customDeleteBtn}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--cf-border)] bg-[var(--cf-surface)] text-[var(--cf-danger)] hover:bg-[var(--cf-danger-soft)] transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <form
+              onSubmit={handleSaveCustomRelay}
+              className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
+            >
+              <div>
+                <label htmlFor="custom-relay-name" className="block text-xs font-semibold text-[var(--cf-text)]">
+                  {t.relays.customNameLabel}
+                </label>
+                <input
+                  id="custom-relay-name"
+                  type="text"
+                  value={customDraft?.name ?? ""}
+                  onChange={(e) =>
+                    setCustomDraft({
+                      ...(customDraft ?? { name: "", host: "", port: "", password: "" }),
+                      name: e.target.value,
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface-muted)] px-3 text-xs text-[var(--cf-text)] focus:border-[var(--cf-primary)] focus:bg-[var(--cf-surface)] transition-colors"
+                />
+              </div>
+              <div>
+                <label htmlFor="custom-relay-host" className="block text-xs font-semibold text-[var(--cf-text)]">
+                  {t.relays.customHostLabel}
+                </label>
+                <input
+                  id="custom-relay-host"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={customDraft?.host ?? ""}
+                  onChange={(e) => {
+                    setCustomDraft({
+                      ...(customDraft ?? { name: "", host: "", port: "", password: "" }),
+                      host: e.target.value,
+                    });
+                    setCustomError(null);
+                  }}
+                  placeholder="relay.campus.edu"
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface-muted)] px-3 font-mono text-xs text-[var(--cf-text)] focus:border-[var(--cf-primary)] focus:bg-[var(--cf-surface)] transition-colors"
+                />
+              </div>
+              <div>
+                <label htmlFor="custom-relay-port" className="block text-xs font-semibold text-[var(--cf-text)]">
+                  {t.relays.customPortLabel}
+                </label>
+                <input
+                  id="custom-relay-port"
+                  type="text"
+                  inputMode="numeric"
+                  value={customDraft?.port ?? ""}
+                  onChange={(e) => {
+                    setCustomDraft({
+                      ...(customDraft ?? { name: "", host: "", port: "", password: "" }),
+                      port: e.target.value,
+                    });
+                    setCustomError(null);
+                  }}
+                  placeholder="9009"
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface-muted)] px-3 font-mono text-xs text-[var(--cf-text)] focus:border-[var(--cf-primary)] focus:bg-[var(--cf-surface)] transition-colors"
+                />
+              </div>
+              <div>
+                <label htmlFor="custom-relay-password" className="block text-xs font-semibold text-[var(--cf-text)]">
+                  {t.relays.customPasswordLabel}
+                </label>
+                <input
+                  id="custom-relay-password"
+                  type="text"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={customDraft?.password ?? ""}
+                  onChange={(e) =>
+                    setCustomDraft({
+                      ...(customDraft ?? { name: "", host: "", port: "", password: "" }),
+                      password: e.target.value,
+                    })
+                  }
+                  placeholder="pass123"
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface-muted)] px-3 font-mono text-xs text-[var(--cf-text)] focus:border-[var(--cf-primary)] focus:bg-[var(--cf-surface)] transition-colors"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--cf-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--cf-on-primary)] hover:bg-[var(--cf-primary-hover)] transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t.relays.saveRelayBtn}
+                </button>
+                {customDraft?.id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomDraft(null);
+                      setCustomError(null);
+                    }}
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[var(--cf-border)] px-3 py-2 text-xs font-semibold text-[var(--cf-text-muted)] hover:bg-[var(--cf-surface-hover)] transition-colors"
+                  >
+                    {t.relays.customCancelBtn}
+                  </button>
+                )}
+              </div>
+            </form>
+            {customError && (
+              <p role="alert" className="mt-2 text-xs font-semibold text-[var(--cf-danger)]">
+                {customError === "host" ? t.relays.customInvalidHost : t.relays.customInvalidPort}
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Self-host guide: copyable official `croc relay` command + server opt-in */}
+      <section className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5 sm:p-6">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cf-surface-muted)] text-[var(--cf-primary)]">
+            <Terminal className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-sm font-semibold text-[var(--cf-text)]">
+              {t.relays.selfHostGuideTitle}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--cf-text-muted)]">
+              {t.relays.selfHostGuideDesc}
+            </p>
+
+            <div className="mt-3">
+              <div className="text-xs font-semibold text-[var(--cf-text)]">
+                {t.relays.selfHostCommandLabel}
+              </div>
+              <div className="mt-1.5 flex items-center gap-2 overflow-x-auto rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] px-3.5 py-2.5">
+                <code className="flex-1 whitespace-nowrap font-mono text-xs text-[var(--cf-text)]">
+                  {selfHostCommand}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => void copyGuide("command", selfHostCommand)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-2 py-1 text-xs font-semibold text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] transition-colors"
+                >
+                  {copiedGuide === "command" ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[var(--cf-success)]" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {copiedGuide === "command" ? t.relays.selfHostCopied : t.relays.selfHostCopyBtn}
+                </button>
+              </div>
+            </div>
+
+            {!androidDirectTcp && (
+              <div className="mt-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--cf-text)]">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--cf-text-muted)]" aria-hidden="true" />
+                  {t.relays.selfHostServerLabel}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--cf-text-muted)]">
+                  {t.relays.selfHostedDesc}
+                </p>
+                <div className="mt-1.5 flex items-center gap-2 overflow-x-auto rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] px-3.5 py-2.5">
+                  <code className="flex-1 whitespace-nowrap font-mono text-xs text-[var(--cf-text)]">
+                    {selfHostServerEnv}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void copyGuide("server", selfHostServerEnv)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] px-2 py-1 text-xs font-semibold text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] transition-colors"
+                  >
+                    {copiedGuide === "server" ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[var(--cf-success)]" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {copiedGuide === "server" ? t.relays.selfHostCopied : t.relays.selfHostCopyBtn}
+                  </button>
+                </div>
+                {bridgeConfig && bridgeConfig.relayAddresses.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {bridgeConfig.relayAddresses.map((addr) => (
+                      <span
+                        key={addr}
+                        className="rounded-lg border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] px-2 py-1 font-mono text-xs text-[var(--cf-text-muted)]"
+                      >
+                        {addr}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

@@ -1,15 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  CUSTOM_RELAYS_KEY,
+  customRelayAddress,
+  customRelayNotAllowedMessage,
+  deleteCustomRelay,
   findFastestRelay,
+  loadCustomRelays,
   loadRelayProfile,
+  pingRelayNode,
+  relayHintFromSelection,
+  resolveCustomRelayIndex,
+  saveCustomRelays,
   saveRelayProfile,
   getRelayProfileEndpoints,
   isLocalLabProfile,
   rankRelaysByLatency,
   resolveRelaySelection,
   resolveStreamPairRtts,
+  upsertCustomRelay,
   RELAY_PROFILE_KEY,
+  type CustomRelayConfig,
   type RelayNodeEntry,
   type StorageLike,
 } from "./relay-manager.ts";
@@ -262,6 +273,254 @@ test("without a hint the codephrase still selects from the whole public pool", a
     await relayIndex(codephrase, selection.relayAddresses.length),
     await relayIndex(codephrase, relayAddresses.length),
   );
+});
+
+test("saved custom relays survive a storage round trip under the custom relay key", () => {
+  const storage = createMemoryStorage();
+  const relays: CustomRelayConfig[] = [
+    { id: "c1", name: "Campus Relay", host: "relay.campus.edu", port: "9010", password: "lab-secret" },
+    { id: "c2", name: "LAN Relay", host: "192.168.1.50", port: "9009", password: "" },
+  ];
+  saveCustomRelays(relays, storage);
+  assert.ok(storage.data[CUSTOM_RELAYS_KEY]);
+  assert.deepEqual(loadCustomRelays(storage), relays);
+});
+
+test("loadCustomRelays tolerates corrupt storage and drops malformed entries", () => {
+  assert.deepEqual(loadCustomRelays(createMemoryStorage({ [CUSTOM_RELAYS_KEY]: "{not-json" })), []);
+  const storage = createMemoryStorage({
+    [CUSTOM_RELAYS_KEY]: JSON.stringify([
+      { id: "ok", name: "Good", host: "relay.campus.edu", port: "9009", password: "p" },
+      { id: "bad-port", name: "Bad", host: "relay.campus.edu", port: "abc", password: "p" },
+      { name: "Missing id", host: "relay.campus.edu", port: "9009", password: "p" },
+      null,
+    ]),
+  });
+  const loaded = loadCustomRelays(storage);
+  assert.deepEqual(loaded, [
+    { id: "ok", name: "Good", host: "relay.campus.edu", port: "9009", password: "p" },
+  ]);
+});
+
+test("upsertCustomRelay adds a new relay and edits an existing one in place", () => {
+  const created = upsertCustomRelay([], {
+    name: "  Lab Relay ",
+    host: " relay.campus.edu ",
+    port: " 9010 ",
+    password: " secret ",
+  });
+  assert.equal(created.length, 1);
+  assert.equal(created[0].name, "Lab Relay");
+  assert.equal(created[0].host, "relay.campus.edu");
+  assert.equal(created[0].port, "9010");
+  assert.equal(created[0].password, "secret");
+  assert.ok(created[0].id.length > 0);
+
+  const edited = upsertCustomRelay(created, {
+    id: created[0].id,
+    name: "Renamed Relay",
+    host: "192.168.1.50",
+    port: "9009",
+    password: "",
+  });
+  assert.equal(edited.length, 1);
+  assert.equal(edited[0].id, created[0].id);
+  assert.equal(edited[0].name, "Renamed Relay");
+  assert.equal(edited[0].host, "192.168.1.50");
+  assert.equal(edited[0].password, "");
+});
+
+test("upsertCustomRelay rejects invalid hosts and ports", () => {
+  const invalidInputs = [
+    { name: "Scheme", host: "http://relay.campus.edu", port: "9009", password: "" },
+    { name: "Path", host: "relay.campus.edu/x", port: "9009", password: "" },
+    { name: "Bad port", host: "relay.campus.edu", port: "abc", password: "" },
+    { name: "Out of range", host: "relay.campus.edu", port: "70000", password: "" },
+    { name: "Empty host", host: "   ", port: "9009", password: "" },
+  ];
+  for (const input of invalidInputs) {
+    assert.deepEqual(upsertCustomRelay([], input), [], input.name);
+  }
+});
+
+test("deleteCustomRelay removes only the matching relay", () => {
+  const relays: CustomRelayConfig[] = [
+    { id: "a", name: "A", host: "a.example.org", port: "9009", password: "" },
+    { id: "b", name: "B", host: "b.example.org", port: "9009", password: "" },
+  ];
+  assert.deepEqual(
+    deleteCustomRelay(relays, "a").map((r) => r.id),
+    ["b"],
+  );
+  assert.deepEqual(
+    deleteCustomRelay(relays, "missing").map((r) => r.id),
+    ["a", "b"],
+  );
+});
+
+test("resolveCustomRelayIndex maps an allowlisted custom relay to its server index", () => {
+  const relayAddresses = ["1.getcroc.com:9009", "relay.campus.edu:9010"];
+  const resolved = resolveCustomRelayIndex({
+    relay: { host: "relay.campus.edu", port: "9010" },
+    relayAddresses,
+  });
+  assert.deepEqual(resolved, { ok: true, index: 1, address: "relay.campus.edu:9010" });
+
+  const caseInsensitive = resolveCustomRelayIndex({
+    relay: { host: "RELAY.Campus.EDU", port: "9010" },
+    relayAddresses,
+  });
+  assert.deepEqual(caseInsensitive, { ok: true, index: 1, address: "relay.campus.edu:9010" });
+});
+
+test("resolveCustomRelayIndex reports a relay the Bridge Server does not allow", () => {
+  const resolved = resolveCustomRelayIndex({
+    relay: { host: "192.168.1.50", port: "9009" },
+    relayAddresses: ["1.getcroc.com:9009", "2.getcroc.com:9009"],
+  });
+  assert.deepEqual(resolved, { ok: false, reason: "not-allowlisted" });
+
+  const message = customRelayNotAllowedMessage("en", "192.168.1.50:9009");
+  assert.match(message, /CROC_PRIVATE_RELAY_HOSTS/);
+  assert.match(message, /CROC_RELAY_HOSTS/);
+  assert.match(customRelayNotAllowedMessage("vi", "192.168.1.50:9009"), /192\.168\.1\.50:9009/);
+});
+
+test("a custom relay selected for a session resolves to its server allowlist index", () => {
+  const selection = resolveRelaySelection({
+    relayHint: { host: "relay.campus.edu", port: "9010", password: "lab-secret" },
+    relayAddresses: ["1.getcroc.com:9009", "relay.campus.edu:9010"],
+    relayPassword: "pass123",
+  });
+  assert.deepEqual(selection.relayAddresses, ["relay.campus.edu:9010"]);
+  assert.equal(selection.relayHintApplied, true);
+  assert.equal(selection.relayHintAllowed, true);
+  assert.equal(selection.relayHintIndex, 1);
+  assert.deepEqual(selection.relayIndexes, [1]);
+  assert.equal(selection.relayPassword, "lab-secret");
+});
+
+test("a custom relay outside the server allowlist is flagged instead of silently dialling a public relay", () => {
+  const selection = resolveRelaySelection({
+    relayHint: { host: "192.168.1.50", port: "9009", password: "" },
+    relayAddresses: ["1.getcroc.com:9009", "2.getcroc.com:9009"],
+    relayPassword: "pass123",
+  });
+  assert.equal(selection.relayHintApplied, true);
+  assert.equal(selection.relayHintAllowed, false);
+  assert.equal(selection.relayHintIndex, null);
+  assert.deepEqual(selection.relayIndexes, []);
+  assert.equal(selection.relayPassword, "pass123");
+});
+
+test("the native direct-TCP transport may dial a custom relay without a Bridge Server allowlist", () => {
+  const selection = resolveRelaySelection({
+    relayHint: { host: "192.168.1.50", port: "9009", password: "lan-pass" },
+    relayAddresses: ["1.getcroc.com:9009"],
+    relayPassword: "pass123",
+    directTcp: true,
+  });
+  assert.equal(selection.relayHintAllowed, true);
+  assert.deepEqual(selection.relayIndexes, []);
+  assert.deepEqual(selection.relayAddresses, ["192.168.1.50:9009"]);
+  assert.equal(selection.relayPassword, "lan-pass");
+});
+
+test("a custom relay probe asks the server for its allowlisted index, never the raw host", async () => {
+  const requested: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    requested.push(String(input));
+    return new Response(JSON.stringify({ ok: true, rttMs: 12.5 }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  try {
+    const node: RelayNodeEntry = {
+      id: "custom-c1",
+      name: "Campus Relay",
+      host: "relay.campus.edu",
+      port: "9010",
+      address: "relay.campus.edu:9010",
+      kind: "custom",
+      rttMs: null,
+      status: "idle",
+    };
+    const result = await pingRelayNode(node, {
+      relayAddresses: ["1.getcroc.com:9009", "relay.campus.edu:9010"],
+    });
+    assert.deepEqual(result, { ok: true, rttMs: 12.5, error: undefined });
+    assert.equal(requested.length, 1);
+    assert.match(requested[0], /target=public/);
+    assert.match(requested[0], /index=1/);
+    assert.match(requested[0], /port=9010/);
+    assert.doesNotMatch(requested[0], /relay\.campus\.edu/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("a custom relay probe explains the server opt-in when the relay is not allowlisted", async () => {
+  let fetchCalls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    fetchCalls += 1;
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const result = await pingRelayNode(
+      {
+        id: "custom-c2",
+        name: "LAN Relay",
+        host: "192.168.1.50",
+        port: "9009",
+        address: "192.168.1.50:9009",
+        kind: "custom",
+        rttMs: null,
+        status: "idle",
+      },
+      { relayAddresses: ["1.getcroc.com:9009"], locale: "en" },
+    );
+    assert.equal(result.ok, false);
+    assert.equal(result.rttMs, null);
+    assert.match(result.error ?? "", /CROC_PRIVATE_RELAY_HOSTS/);
+    assert.equal(fetchCalls, 0, "the server must never receive an arbitrary client-supplied host");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("the session relay hint takes its password from the selected custom relay", () => {
+  const customRelays: CustomRelayConfig[] = [
+    { id: "c1", name: "Campus Relay", host: "relay.campus.edu", port: "9010", password: "lab-secret" },
+  ];
+  assert.deepEqual(
+    relayHintFromSelection({
+      address: "relay.campus.edu:9010",
+      customRelays,
+      relayPassword: "pass123",
+    }),
+    { host: "relay.campus.edu", port: "9010", password: "lab-secret" },
+  );
+  assert.deepEqual(
+    relayHintFromSelection({
+      address: "2.getcroc.com:9009",
+      customRelays,
+      relayPassword: "pass123",
+    }),
+    { host: "2.getcroc.com", port: "9009", password: "pass123" },
+  );
+  assert.equal(
+    relayHintFromSelection({ address: "", customRelays, relayPassword: "pass123" }),
+    null,
+  );
+});
+
+test("customRelayAddress joins host and port without duplicating the port", () => {
+  assert.equal(customRelayAddress({ host: "relay.campus.edu", port: "9010" }), "relay.campus.edu:9010");
 });
 
 test("resolveStreamPairRtts returns real measured latencies without fabricated offsets", () => {
