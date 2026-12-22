@@ -76,7 +76,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` starts `tsx server.ts` on `0.0.0.0:3000` with Vite dev middleware (`http://localhost:3000` locally or `http://<lan-ip>:3000` on LAN).
+`npm run dev` starts `tsx server.ts` on `0.0.0.0:3000` with Vite dev middleware (`http://localhost:3000` locally). The dev server is plain HTTP, so a browser on another device that opens `http://<lan-ip>:3000` is **not** a secure context and transfers will refuse to start (no Web Crypto). For LAN transfers, enable the HTTPS LAN Host (`CROCFLOW_LAN_HOST=1`, or the desktop toggle) and open its `https://<ip>:<port>` join address instead.
 
 ```bash
 npm run lint   # TypeScript type check (tsc --noEmit)

@@ -76,7 +76,7 @@ npm install
 npm run dev
 ```
 
-Lệnh `npm run dev` khởi chạy `tsx server.ts` tại `0.0.0.0:3000` tích hợp Vite dev middleware (`http://localhost:3000` trên máy cục bộ hoặc `http://<lan-ip>:3000` trong mạng LAN).
+Lệnh `npm run dev` khởi chạy `tsx server.ts` tại `0.0.0.0:3000` tích hợp Vite dev middleware (`http://localhost:3000` trên máy cục bộ). Dev server dùng HTTP thuần, nên trình duyệt trên thiết bị khác mở `http://<lan-ip>:3000` **không** phải secure context và quá trình truyền sẽ từ chối khởi chạy (không có Web Crypto). Muốn truyền trong LAN, hãy bật LAN Host HTTPS (`CROCFLOW_LAN_HOST=1`, hoặc nút bật trên desktop) rồi mở địa chỉ tham gia `https://<ip>:<port>`.
 
 ```bash
 npm run lint   # Kiểm tra kiểu TypeScript (tsc --noEmit)
