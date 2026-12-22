@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type Request, type Response } from "express";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
@@ -15,9 +15,12 @@ import {
   LocalDualRelayNode,
 } from "./server/local-dual-relay.ts";
 import {
+  authorizeLanHostControl,
+  describeLanHostStartError,
   emptyLanHostStatus,
   LanHostController,
   resolveLanHostOptions,
+  watchParentExit,
   type LanHostServerOptions,
   type LanHostUpgradeHandler,
 } from "./server/lan-host.ts";
@@ -172,11 +175,51 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
   });
 
   // Read-only LAN Host status: joined peers need to see the join address and
-  // whether the host is running. There is deliberately no HTTP start/stop route,
-  // so a joined client can never control the host.
+  // whether the host is running. This route is deliberately public.
   app.get("/api/lan-host", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.json(lanHostController?.statusSnapshot() ?? emptyLanHostStatus());
+  });
+
+  // Start/stop are owned by the desktop shell, never by a joined peer: they
+  // require a loopback request AND the per-launch token main passes to this
+  // process. Without a token both routes answer 404, so a plain dev server keeps
+  // the old read-only behaviour.
+  const lanHostControlFailure = (req: Request, res: Response): boolean => {
+    const auth = authorizeLanHostControl({
+      remoteAddress: req.socket.remoteAddress,
+      authorization: req.headers.authorization,
+      expectedToken: lanHostOptions.controlToken,
+    });
+    if (auth.ok) return false;
+    res.setHeader("Cache-Control", "no-store");
+    res.status(auth.status).json({ ...emptyLanHostStatus(), error: auth.error });
+    return true;
+  };
+
+  app.post("/api/lan-host/start", async (req, res) => {
+    if (lanHostControlFailure(req, res)) return;
+    try {
+      const status = await lanHostController!.start();
+      res.setHeader("Cache-Control", "no-store");
+      res.json(status);
+    } catch (error) {
+      const status = lanHostController!.statusSnapshot();
+      const code = (error as { code?: unknown } | null)?.code;
+      const httpStatus = code === "EADDRINUSE" || code === "EACCES" ? 409 : 500;
+      res.setHeader("Cache-Control", "no-store");
+      res.status(httpStatus).json({
+        ...status,
+        error: status.error ?? describeLanHostStartError(error, lanHostOptions.port),
+      });
+    }
+  });
+
+  app.post("/api/lan-host/stop", async (req, res) => {
+    if (lanHostControlFailure(req, res)) return;
+    await lanHostController!.stop();
+    res.setHeader("Cache-Control", "no-store");
+    res.json(lanHostController!.statusSnapshot());
   });
 
   app.get("/config.js", (_req, res) => {
@@ -452,11 +495,29 @@ const isEntrypoint =
 if (isEntrypoint) {
   const port = Number(process.env.PORT || 3000);
   createCrocFlowServer({ port, host: "0.0.0.0" })
-    .then((server) => server.listen(port, "0.0.0.0"))
-    .then(({ port: boundPort, lanHost }) => {
+    .then((server) => server.listen(port, "0.0.0.0").then((result) => ({ server, result })))
+    .then(({ server, result }) => {
+      const { port: boundPort, lanHost } = result;
       console.log(`CrocFlow unified server running at http://0.0.0.0:${boundPort}`);
       if (lanHost.running && lanHost.joinUrl) {
         console.log(`CrocFlow LAN Host running at ${lanHost.joinUrl}`);
+      }
+      // The desktop shell spawns this process. If the shell crashes or is
+      // force-killed its kill-on-quit never runs, so watch the parent and take
+      // the LAN Host listener down with it instead of leaving the port bound.
+      const parentPid = Number(process.env.CROCFLOW_PARENT_PID ?? "");
+      if (Number.isFinite(parentPid) && parentPid > 0) {
+        watchParentExit({
+          pid: parentPid,
+          onExit: () => {
+            console.log("[lan-host] desktop shell exited, shutting down");
+            // A connected peer can keep httpServer.close() pending forever; the
+            // listener must not outlive the app either way.
+            const forceExit = setTimeout(() => process.exit(0), 3000);
+            forceExit.unref?.();
+            void server.close().finally(() => process.exit(0));
+          },
+        });
       }
     })
     .catch((err) => {

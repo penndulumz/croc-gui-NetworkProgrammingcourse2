@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, RequestListener } from "node:http";
 import https from "node:https";
@@ -25,6 +25,12 @@ export interface LanHostServerOptions {
   bindHost?: string;
   /** Directory holding the generated certificate. Defaults to `<home>/.crocflow/lan-host`. */
   certDir?: string;
+  /**
+   * Per-launch secret the desktop shell uses to start/stop the host over
+   * loopback HTTP. Absent means the control routes stay disabled, so a plain
+   * `npm run dev` server exposes a read-only LAN Host like before.
+   */
+  controlToken?: string | null;
 }
 
 export interface ResolvedLanHostOptions {
@@ -32,6 +38,7 @@ export interface ResolvedLanHostOptions {
   port: number;
   bindHost: string;
   certDir: string;
+  controlToken: string | null;
 }
 
 export const DEFAULT_LAN_HOST_PORT = 3443;
@@ -54,6 +61,7 @@ export function resolveLanHostOptions(input?: LanHostServerOptions): ResolvedLan
   const envEnabled = /^(1|true|yes|on)$/i.test((process.env.CROCFLOW_LAN_HOST ?? "").trim());
   const envPort = Number(process.env.CROCFLOW_LAN_HOST_PORT ?? "");
   const requestedPort = input?.port ?? (Number.isFinite(envPort) && envPort > 0 ? envPort : DEFAULT_LAN_HOST_PORT);
+  const requestedToken = input?.controlToken ?? process.env.CROCFLOW_LAN_HOST_TOKEN ?? "";
   return {
     enabled: input?.enabled ?? envEnabled,
     port: Number.isFinite(requestedPort) && requestedPort >= 0 ? requestedPort : DEFAULT_LAN_HOST_PORT,
@@ -62,6 +70,7 @@ export function resolveLanHostOptions(input?: LanHostServerOptions): ResolvedLan
       input?.certDir ??
       process.env.CROCFLOW_LAN_HOST_CERT_DIR ??
       path.join(os.homedir(), ".crocflow", "lan-host"),
+    controlToken: String(requestedToken).trim() || null,
   };
 }
 
@@ -77,6 +86,118 @@ export function enumerateLanAddresses(): string[] {
     }
   }
   return addresses;
+}
+
+/** True for IPv4/IPv6 loopback, including IPv4-mapped IPv6 (`::ffff:127.0.0.1`). */
+export function isLoopbackAddress(remoteAddress: string | null | undefined): boolean {
+  const address = (remoteAddress ?? "").trim().toLowerCase();
+  if (!address) return false;
+  if (address === "::1" || address === "0:0:0:0:0:0:0:1") return true;
+  if (address.startsWith("::ffff:")) return isLoopbackAddress(address.slice("::ffff:".length));
+  return /^127\./.test(address);
+}
+
+export type LanHostControlAuthResult =
+  | { ok: true }
+  | { ok: false; status: number; error: string };
+
+function constantTimeEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left, "utf8");
+  const b = Buffer.from(right, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+/**
+ * Authorizes a LAN Host start/stop request.
+ *
+ * Two independent gates: the request must come from this machine (loopback) and
+ * must carry the per-launch bearer token the desktop shell generated. Either
+ * one alone would be too weak — any device on the LAN can reach the listener,
+ * and any page on this machine can send a request without the token.
+ */
+export function authorizeLanHostControl(input: {
+  remoteAddress?: string | null;
+  authorization?: string | null;
+  expectedToken?: string | null;
+}): LanHostControlAuthResult {
+  const expected = (input.expectedToken ?? "").trim();
+  if (!expected) {
+    return { ok: false, status: 404, error: "LAN Host control is not enabled on this server." };
+  }
+  if (!isLoopbackAddress(input.remoteAddress)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "LAN Host control is only available from the machine running it.",
+    };
+  }
+  const header = (input.authorization ?? "").trim();
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  if (!match) {
+    return { ok: false, status: 401, error: "LAN Host control requires the per-launch token." };
+  }
+  if (!constantTimeEqual(match[1].trim(), expected)) {
+    return { ok: false, status: 401, error: "LAN Host control token is not valid." };
+  }
+  return { ok: true };
+}
+
+/**
+ * Turns a bind failure into a message a user can act on. The raw Node error
+ * (`listen EADDRINUSE: address already in use 0.0.0.0:3443`) is accurate but
+ * does not say what to do about it.
+ */
+export function describeLanHostStartError(error: unknown, port: number): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  const reported = Number((error as { port?: unknown } | null)?.port);
+  const portLabel = Number.isFinite(reported) && reported > 0 ? reported : port;
+  if (code === "EADDRINUSE") {
+    return `Port ${portLabel} is already in use. Close the program using it (another CrocFlow window or a local relay) and try again.`;
+  }
+  if (code === "EACCES") {
+    return `Port ${portLabel} cannot be opened by this user. Choose a port above 1024 or run with the required permissions.`;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** True while a process with this pid exists (EPERM means it exists but is not ours). */
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+export interface ParentWatchOptions {
+  pid: number;
+  /** Poll interval. Defaults to 2 s, which is fast enough to free the port on a crash. */
+  intervalMs?: number;
+  isAlive?: (pid: number) => boolean;
+  onExit: () => void;
+}
+
+/**
+ * Calls `onExit` once the spawning process disappears. The desktop shell kills
+ * the server on a clean quit; this covers a crashed or force-killed shell, so a
+ * LAN Host listener is never left running without its app.
+ */
+export function watchParentExit(options: ParentWatchOptions): () => void {
+  const isAlive = options.isAlive ?? isProcessAlive;
+  let stopped = false;
+  const timer = setInterval(() => {
+    if (stopped || isAlive(options.pid)) return;
+    stopped = true;
+    clearInterval(timer);
+    options.onExit();
+  }, options.intervalMs ?? 2000);
+  timer.unref?.();
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
 }
 
 function certificateFingerprint(pem: string): string {
@@ -261,7 +382,7 @@ export class LanHostController {
       log?.(`[lan-host] listening on https://${options.bindHost}:${port} (join: ${this.status.joinUrl})`);
       return this.statusSnapshot();
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = describeLanHostStartError(error, options.port);
       this.status = { ...EMPTY_STATUS, addresses: [], error: message };
       log?.(`[lan-host] failed to start: ${message}`);
       throw error;

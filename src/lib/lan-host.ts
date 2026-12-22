@@ -83,6 +83,66 @@ export function lanHostJoinOrigin(status: LanHostStatus | null | undefined): str
   }
 }
 
+/**
+ * Start/stop control of the LAN Host.
+ *
+ * Only the desktop shell can hand this out: the listener is owned by the
+ * Electron main process, which talks to the server over loopback HTTP with a
+ * per-launch token. A joined browser never sees this interface, so it can read
+ * the status but cannot stop or hijack the host.
+ */
+export interface LanHostControl {
+  start(): Promise<LanHostStatus>;
+  stop(): Promise<LanHostStatus>;
+  status(): Promise<LanHostStatus>;
+}
+
+/** The methods the sandboxed preload bridge exposes as `crocflowDesktop.lanHost`. */
+export interface DesktopLanHostBridge {
+  start: () => Promise<unknown>;
+  stop: () => Promise<unknown>;
+  status: () => Promise<unknown>;
+}
+
+export const INVALID_LAN_HOST_STATUS_MESSAGE =
+  "The desktop app returned an invalid LAN Host status.";
+
+/** Wraps the preload bridge, normalizing every snapshot before it reaches the UI. */
+export function createLanHostControl(bridge: DesktopLanHostBridge): LanHostControl {
+  const read = async (call: () => Promise<unknown>): Promise<LanHostStatus> => {
+    const status = normalizeLanHostStatus(await call());
+    if (!status) throw new Error(INVALID_LAN_HOST_STATUS_MESSAGE);
+    return status;
+  };
+  return {
+    start: () => read(() => bridge.start()),
+    stop: () => read(() => bridge.stop()),
+    status: () => read(() => bridge.status()),
+  };
+}
+
+/**
+ * Resolves the desktop control surface from a `window`-like object (injectable
+ * for tests). Returns null in a browser, a joined LAN peer, or when the preload
+ * bridge is missing or partial.
+ */
+export function resolveDesktopLanHostControl(target?: unknown): LanHostControl | null {
+  const source = target ?? (typeof window !== "undefined" ? window : undefined);
+  if (typeof source !== "object" || source === null) return null;
+  const desktop = (source as { crocflowDesktop?: { lanHost?: unknown } }).crocflowDesktop;
+  const bridge = desktop?.lanHost;
+  if (typeof bridge !== "object" || bridge === null) return null;
+  const candidate = bridge as Partial<DesktopLanHostBridge>;
+  if (
+    typeof candidate.start !== "function" ||
+    typeof candidate.stop !== "function" ||
+    typeof candidate.status !== "function"
+  ) {
+    return null;
+  }
+  return createLanHostControl(candidate as DesktopLanHostBridge);
+}
+
 /** Reads the LAN Host snapshot from the Bridge Server (same origin or saved origin). */
 export async function fetchLanHostStatus(signal?: AbortSignal): Promise<LanHostStatus | null> {
   const response = await fetch(bridgeHttpURL("/api/lan-host"), { cache: "no-store", signal });

@@ -46,7 +46,7 @@ import {
 import { formatBytes } from "../lib/format";
 import type { Locale, Translations } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
-import type { LanHostStatus } from "../lib/lan-host";
+import type { LanHostControl, LanHostStatus } from "../lib/lan-host";
 import { LanHostCard } from "./LanHostCard";
 import { hasNativeDirectTcp, configureNativeRelayAllowlist } from "../protocol/croc/native-tcp";
 
@@ -59,6 +59,9 @@ export interface RelaysViewProps {
   onBridgeOriginChanged?: () => void;
   /** Read-only LAN Host snapshot; `null` when the Bridge Server status is unknown. */
   lanHostStatus?: LanHostStatus | null;
+  /** Desktop-only start/stop surface; `null`/absent in browsers and on joined peers. */
+  lanHostControl?: LanHostControl | null;
+  onLanHostStatusChange?: (status: LanHostStatus) => void;
   locale?: Locale;
 }
 
@@ -139,6 +142,8 @@ export function RelaysView({
   onRefreshStatus,
   onBridgeOriginChanged,
   lanHostStatus,
+  lanHostControl,
+  onLanHostStatusChange,
   locale = "vi",
 }: RelaysViewProps) {
   const t = getTranslations(locale);
@@ -578,6 +583,8 @@ export function RelaysView({
         locale={locale}
         relayProfile={relayProfile}
         onChangeRelayProfile={onChangeRelayProfile}
+        control={lanHostControl ?? null}
+        onStatusChange={onLanHostStatusChange}
       />
 
       {relayStatus && (
