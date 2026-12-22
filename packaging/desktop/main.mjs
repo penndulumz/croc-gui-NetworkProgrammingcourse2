@@ -165,6 +165,8 @@ function ensureEmbeddedBridge(port) {
   return bridgeReady;
 }
 
+// Keep this shape identical to `EMPTY_LAN_HOST_STATUS` in `src/lib/lan-host.ts`
+// (the `LanHostStatus` contract); a missing field, such as `relay`, is a bug.
 const EMPTY_LAN_HOST_STATUS = {
   running: false,
   joinUrl: null,
@@ -172,6 +174,7 @@ const EMPTY_LAN_HOST_STATUS = {
   port: null,
   host: null,
   certFingerprint: null,
+  relay: null,
 };
 
 /**

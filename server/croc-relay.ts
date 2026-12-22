@@ -98,6 +98,15 @@ interface RelayRoom {
   second: RelayPeer | null;
   createdAt: number;
   keepalive: NodeJS.Timeout | null;
+  /**
+   * Resolves once the waiting peer has received its `ok` acknowledgement. A
+   * simultaneous second join waits on it, so the room never becomes pairable
+   * before that frame has been written.
+   */
+  ready: Promise<void>;
+  resolveReady: () => void;
+  /** Set when the room was removed (evicted, timed out, or stopped). */
+  closed: boolean;
 }
 
 type FrameWaiter = {
@@ -452,26 +461,52 @@ export class CrocRelay {
     const existing = this.rooms.get(roomName);
 
     if (!existing) {
-      this.makeRoomSpace();
+      // The cap is enforced before the room enters the map, so a full relay
+      // rejects the peer instead of momentarily exceeding `maxRooms`.
+      if (!this.makeRoomSpace()) {
+        await this.sendText(peer, "room full");
+        peer.socket.end();
+        return;
+      }
+      let resolveReady!: () => void;
+      const ready = new Promise<void>((resolve) => {
+        resolveReady = resolve;
+      });
       const room: RelayRoom = {
         name: roomName,
         first: peer,
         second: null,
         createdAt: Date.now(),
         keepalive: null,
+        ready,
+        resolveReady,
+        closed: false,
       };
       this.rooms.set(roomName, room);
       peer.room = room;
+      // Acknowledge the waiting peer before the room becomes pairable. A
+      // simultaneous second join waits on `ready`, so it cannot be piped a
+      // transfer before this `ok` frame lands.
       await this.sendText(peer, "ok");
-      if (peer.socket.destroyed) {
+      if (peer.socket.destroyed || room.closed) {
         this.closeRoom(room);
         return;
       }
+      room.resolveReady();
       room.keepalive = setInterval(() => {
         if (peer.socket.destroyed) return;
         peer.socket.write(encodeFrame(KEEPALIVE));
       }, this.keepaliveIntervalMs);
       room.keepalive.unref?.();
+      return;
+    }
+
+    // Wait for the first peer's acknowledgement before pairing; otherwise the
+    // late `ok` would be delivered inside the raw stream as transfer data.
+    await existing.ready;
+    if (existing.closed || this.rooms.get(roomName) !== existing) {
+      await this.sendText(peer, "room full");
+      peer.socket.end();
       return;
     }
 
@@ -524,20 +559,25 @@ export class CrocRelay {
     if (!peer.socket.destroyed) peer.socket.write(encodeFrame(payload));
   }
 
-  private makeRoomSpace() {
-    if (this.rooms.size < this.maxRooms) return;
+  /** Evicts the oldest waiting room, if any, and reports whether space exists now. */
+  private makeRoomSpace(): boolean {
+    if (this.rooms.size < this.maxRooms) return true;
     let oldest: RelayRoom | null = null;
     for (const room of this.rooms.values()) {
       if (room.second) continue;
       if (!oldest || room.createdAt < oldest.createdAt) oldest = room;
     }
-    if (oldest) this.rejectRoom(oldest, "room full");
+    if (!oldest) return false;
+    this.rejectRoom(oldest, "room full");
+    // `rejectRoom` removes the room synchronously, so this is now under the cap.
+    return this.rooms.size < this.maxRooms;
   }
 
   private rejectRoom(room: RelayRoom, message: string) {
+    if (!this.removeRoom(room)) return;
     void this.sendText(room.first, message)
       .catch(() => undefined)
-      .finally(() => this.closeRoom(room));
+      .finally(() => this.destroyRoomPeers(room));
   }
 
   private sweepRooms() {
@@ -548,13 +588,25 @@ export class CrocRelay {
     }
   }
 
-  private closeRoom(room: RelayRoom) {
-    if (this.rooms.get(room.name) !== room) return;
+  /** Removes the room from the map synchronously and wakes any pairing waiter. */
+  private removeRoom(room: RelayRoom): boolean {
+    if (this.rooms.get(room.name) !== room) return false;
     this.rooms.delete(room.name);
     if (room.keepalive) {
       clearInterval(room.keepalive);
       room.keepalive = null;
     }
+    room.closed = true;
+    room.resolveReady();
+    return true;
+  }
+
+  private closeRoom(room: RelayRoom) {
+    if (!this.removeRoom(room)) return;
+    this.destroyRoomPeers(room);
+  }
+
+  private destroyRoomPeers(room: RelayRoom) {
     for (const peer of [room.first, room.second]) {
       if (!peer) continue;
       peer.room = null;

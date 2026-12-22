@@ -115,6 +115,7 @@ export async function connectRelay(
       port,
       signal,
       relayAddress(settings, relayIndex),
+      settings.hostEmbeddedRelay === true,
     );
     const pake = await engine.pakeInit(WEAK_RELAY_KEY, 0, "siec", signal);
     pakeHandle = pake.handle;
@@ -180,6 +181,7 @@ export async function measureRelayLatency(
       controlPort(address),
       controller.signal,
       address,
+      settings.hostEmbeddedRelay === true,
     );
     await socket.send(RELAY_PING);
     const response = await socket.receive();

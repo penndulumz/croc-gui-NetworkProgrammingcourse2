@@ -48,8 +48,29 @@ export function configureNativeRelayAllowlist(
 }
 
 /** Parses the destination against the public pool plus the configured Custom Relays. */
-function parseRelayTarget(address: string, portOverride?: string): { host: string; port: number } {
+function parseRelayTarget(
+  address: string,
+  portOverride?: string | number,
+): { host: string; port: number } {
   return parseNativeRelayTarget(address, portOverride, allowedCustomTargets);
+}
+
+/**
+ * True when the native direct-TCP path would accept this destination right now:
+ * a public relay, or a Custom Relay the user saved on this device on exactly its
+ * configured port. The relay manager uses it so Android reports the same
+ * rejection the native bridge would, before a transfer starts.
+ */
+export function isNativeRelayTargetAllowed(
+  address: string,
+  portOverride?: string | number,
+): boolean {
+  try {
+    parseRelayTarget(address, portOverride);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function installNativeEventHandler(): boolean {

@@ -73,9 +73,4 @@ public final class CrocLanHostBridge {
         CrocLanHostServer host = server;
         return host == null ? CrocLanHostServer.stoppedStatusJson() : host.statusJson();
     }
-
-    /** Closes the listener when the activity goes away. Not exposed to JavaScript. */
-    public synchronized void shutdown() {
-        if (server != null) server.stop();
-    }
 }

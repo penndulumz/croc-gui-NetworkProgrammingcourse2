@@ -109,7 +109,7 @@ npm start      # Run production server (NODE_ENV=production tsx server.ts)
 ├── scripts/                   # Asset icon generator and Capacitor native bridge injector
 ├── public/                    # SVG/PNG app icons and PWA assets
 ├── GLOSSARY.md                # Canonical EN/VI domain vocabulary
-└── docs/adr/                  # Architecture Decision Records (0001-0008)
+└── docs/adr/                  # Architecture Decision Records (0001-0009)
 ```
 
 Architecture Decision Records and Domain Reference:
@@ -123,4 +123,5 @@ Architecture Decision Records and Domain Reference:
 - [ADR 0006: LAN Host over an HTTPS Listener with a Self-Signed Certificate](docs/adr/0006-lan-host-https-listener.md)
 - [ADR 0007: Embedded Croc-Wire Relay for Standard Mode over the LAN Host](docs/adr/0007-embedded-croc-wire-relay.md)
 - [ADR 0008: Android LAN Host with a Plain-JDK HTTPS and WebSocket Server](docs/adr/0008-android-lan-host-plain-jdk-server.md)
+- [ADR 0009: SSRF and Private-Relay Policy](docs/adr/0009-ssrf-private-relay-policy.md)
 - [Standard Mode interop acceptance runbook](docs/standard-mode-interop-runbook.md)

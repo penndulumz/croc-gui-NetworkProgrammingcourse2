@@ -187,10 +187,11 @@ interface Admission {
   cipher: CryptoKey;
 }
 
-async function admit(
+/** Completes admission up to the room acknowledgement, returning its plaintext. */
+async function joinRoom(
   client: RelayClient,
   options: { room: string; password?: string },
-): Promise<Admission> {
+): Promise<Admission & { confirmation: string }> {
   const pake = new Pake(WEAK_RELAY_KEY, 0, "siec");
   client.writeFrame(pake.bytes());
   const peerBytes = await client.readFrame();
@@ -217,19 +218,30 @@ async function admit(
   const confirmation = textDecoder.decode(
     await decryptAEAD(await client.readFrame(), cipher),
   );
+  return { banner, externalIP, key, cipher, confirmation };
+}
+
+async function admit(
+  client: RelayClient,
+  options: { room: string; password?: string },
+): Promise<Admission> {
+  const { confirmation, ...admission } = await joinRoom(client, options);
   if (confirmation !== "ok") {
     throw new Error(`Relay did not open the room: ${confirmation}`);
   }
-  return { banner, externalIP, key, cipher };
+  return admission;
 }
 
-async function startRelay(options: { keepaliveIntervalMs?: number } = {}) {
+async function startRelay(
+  options: { keepaliveIntervalMs?: number; maxRooms?: number } = {},
+) {
   const relay = new CrocRelay({
     ports: [0, 0, 0],
     password: RELAY_PASSWORD,
     ...(options.keepaliveIntervalMs
       ? { keepaliveIntervalMs: options.keepaliveIntervalMs }
       : {}),
+    ...(options.maxRooms ? { maxRooms: options.maxRooms } : {}),
   });
   const status = await relay.start();
   return { relay, ...status };
@@ -348,6 +360,81 @@ test("a third peer is told the room is full", async () => {
     first.destroy();
     second.destroy();
     third.destroy();
+    await relay.stop();
+  }
+});
+
+test("the room cap rejects a new room instead of exceeding maxRooms", async () => {
+  const { relay, controlPort } = await startRelay({ maxRooms: 1 });
+  const first = await RelayClient.connect(controlPort);
+  const second = await RelayClient.connect(controlPort);
+  const extra = await RelayClient.connect(controlPort);
+  try {
+    // A paired room cannot be evicted, so there is no space for another room.
+    await admit(first, { room: "capped-room" });
+    await admit(second, { room: "capped-room" });
+
+    const { confirmation } = await joinRoom(extra, { room: "another-room" });
+    assert.equal(confirmation, "room full");
+    assert.equal(relay.status()!.rooms, 1);
+  } finally {
+    first.destroy();
+    second.destroy();
+    extra.destroy();
+    await relay.stop();
+  }
+});
+
+test("a waiting room is evicted synchronously so the cap is never exceeded", async () => {
+  const { relay, controlPort } = await startRelay({ maxRooms: 1 });
+  const waiting = await RelayClient.connect(controlPort);
+  const joining = await RelayClient.connect(controlPort);
+  try {
+    const waitingAdmission = await admit(waiting, { room: "old-waiting-room" });
+    assert.equal(relay.status()!.rooms, 1);
+
+    const { confirmation } = await joinRoom(joining, { room: "new-room" });
+    assert.equal(confirmation, "ok");
+    assert.equal(relay.status()!.rooms, 1);
+
+    // The evicted waiter is told why instead of being left hanging.
+    let rejection = "";
+    for (let attempt = 0; attempt < 5 && rejection !== "room full"; attempt += 1) {
+      const frame = await waiting.readFrame(1_000);
+      if (frame.byteLength === 1 && frame[0] === 1) continue;
+      rejection = textDecoder.decode(await decryptAEAD(frame, waitingAdmission.cipher));
+    }
+    assert.equal(rejection, "room full");
+  } finally {
+    waiting.destroy();
+    joining.destroy();
+    await relay.stop();
+  }
+});
+
+test("two peers that join at the same time still pair cleanly", async () => {
+  const { relay, controlPort } = await startRelay();
+  const first = await RelayClient.connect(controlPort);
+  const second = await RelayClient.connect(controlPort);
+  try {
+    const admissions = await Promise.all([
+      joinRoom(first, { room: "racing-room" }),
+      joinRoom(second, { room: "racing-room" }),
+    ]);
+    assert.deepEqual(
+      admissions.map((admission) => admission.confirmation),
+      ["ok", "ok"],
+    );
+    first.toRaw();
+    second.toRaw();
+
+    first.writeRaw(Uint8Array.of(4, 2));
+    assert.deepEqual(await second.readRaw(), Uint8Array.of(4, 2));
+    second.writeRaw(Uint8Array.of(7));
+    assert.deepEqual(await first.readRaw(), Uint8Array.of(7));
+  } finally {
+    first.destroy();
+    second.destroy();
     await relay.stop();
   }
 });

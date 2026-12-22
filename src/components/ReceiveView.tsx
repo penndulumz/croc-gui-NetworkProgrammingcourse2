@@ -52,9 +52,9 @@ import {
 } from "../lib/metrics";
 import { downloadZipArchive, saveEntriesToDirectory, type ZipEntry } from "../lib/zip";
 import {
-  customRelayNotAllowedMessage,
   isLocalLabProfile,
   loadRelayLatencies,
+  relayHintRejectionMessage,
   resolveRelaySelection,
   type RelayHint,
   type RelayProfileMode,
@@ -387,7 +387,11 @@ export function ReceiveView({
   );
   const relayNotAllowedMessage =
     relaySelection.relayHintApplied && !relaySelection.relayHintAllowed
-      ? customRelayNotAllowedMessage(locale, relaySelection.relayAddresses[0] ?? "")
+      ? relayHintRejectionMessage(
+          locale,
+          relaySelection.relayAddresses[0] ?? "",
+          relaySelection.relayHintRejection ?? { reason: "not-allowlisted" },
+        )
       : null;
 
   const stopQrScanner = useCallback(async () => {
@@ -575,6 +579,7 @@ export function ReceiveView({
             relayPassword: relaySelection.relayPassword,
             storeAPI: "",
             relayIndexes: relaySelection.relayIndexes,
+            hostEmbeddedRelay: bridgeConfig?.hostEmbeddedRelay === true,
           },
           signal: controller.signal,
           callbacks: {

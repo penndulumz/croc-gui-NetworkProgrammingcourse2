@@ -10,12 +10,12 @@ import {
   loadRelayProfile,
   pingRelayNode,
   relayHintFromSelection,
+  relayHintRejectionMessage,
   resolveCustomRelayIndex,
   saveCustomRelays,
   saveRelayProfile,
   getRelayProfileEndpoints,
   isLocalLabProfile,
-  standardModeUsesEmbeddedRelay,
   rankRelaysByLatency,
   resolveRelaySelection,
   resolveStreamPairRtts,
@@ -26,6 +26,7 @@ import {
   type StorageLike,
 } from "./relay-manager.ts";
 import { relayIndex } from "../protocol/croc/codephrase.ts";
+import { configureNativeRelayAllowlist } from "../protocol/croc/native-tcp.ts";
 
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & { data: Record<string, string> } {
   const data = { ...initial };
@@ -81,13 +82,6 @@ test("saveRelayProfile persists 'lan-host' and loadRelayProfile retrieves it", (
 
 test("isLocalLabProfile treats the 'lan-host' profile as a local (offline) profile", () => {
   assert.equal(isLocalLabProfile("lan-host"), true);
-});
-
-test("Standard Mode only claims an offline relay for the LAN Host profile", () => {
-  assert.equal(standardModeUsesEmbeddedRelay("lan-host"), true);
-  assert.equal(standardModeUsesEmbeddedRelay("local-lab"), false);
-  assert.equal(standardModeUsesEmbeddedRelay("public"), false);
-  assert.equal(standardModeUsesEmbeddedRelay(undefined), false);
 });
 
 test("getRelayProfileEndpoints labels the 'lan-host' profile and keeps it on the local dual relay", () => {
@@ -415,6 +409,26 @@ test("resolveCustomRelayIndex reports a relay the Bridge Server does not allow",
   assert.match(customRelayNotAllowedMessage("vi", "192.168.1.50:9009"), /192\.168\.1\.50:9009/);
 });
 
+test("resolveCustomRelayIndex rejects a host match on a port that was never configured", () => {
+  const relayAddresses = ["1.getcroc.com:9009", "relay.campus.edu:9010"];
+  const resolved = resolveCustomRelayIndex({
+    relay: { host: "relay.campus.edu", port: "9011" },
+    relayAddresses,
+  });
+  assert.deepEqual(resolved, {
+    ok: false,
+    reason: "port-mismatch",
+    configuredPorts: ["9010"],
+  });
+
+  const message = relayHintRejectionMessage("en", "relay.campus.edu:9011", {
+    reason: "port-mismatch",
+    configuredPorts: ["9010"],
+  });
+  assert.match(message, /9010/);
+  assert.match(message, /port/i);
+});
+
 test("a custom relay selected for a session resolves to its server allowlist index", () => {
   const selection = resolveRelaySelection({
     relayHint: { host: "relay.campus.edu", port: "9010", password: "lab-secret" },
@@ -442,7 +456,8 @@ test("a custom relay outside the server allowlist is flagged instead of silently
   assert.equal(selection.relayPassword, "pass123");
 });
 
-test("the native direct-TCP transport may dial a custom relay without a Bridge Server allowlist", () => {
+test("the native direct-TCP transport may dial a custom relay saved on the device", () => {
+  configureNativeRelayAllowlist([{ host: "192.168.1.50", port: "9009" }]);
   const selection = resolveRelaySelection({
     relayHint: { host: "192.168.1.50", port: "9009", password: "lan-pass" },
     relayAddresses: ["1.getcroc.com:9009"],
@@ -454,6 +469,26 @@ test("the native direct-TCP transport may dial a custom relay without a Bridge S
   assert.deepEqual(selection.relayAddresses, ["192.168.1.50:9009"]);
   assert.equal(selection.relayPassword, "lan-pass");
 });
+
+test("the native direct-TCP transport rejects a hinted relay this device has not saved", () => {
+  configureNativeRelayAllowlist([]);
+  const selection = resolveRelaySelection({
+    relayHint: { host: "192.168.1.50", port: "9009", password: "lan-pass" },
+    relayAddresses: ["1.getcroc.com:9009"],
+    relayPassword: "pass123",
+    directTcp: true,
+  });
+  assert.equal(selection.relayHintApplied, true);
+  assert.equal(selection.relayHintAllowed, false);
+  assert.deepEqual(selection.relayHintRejection, { reason: "not-saved" });
+
+  const message = relayHintRejectionMessage("en", "192.168.1.50:9009", {
+    reason: "not-saved",
+  });
+  assert.match(message, /save/i);
+  assert.match(message, /192\.168\.1\.50:9009/);
+});
+
 
 test("a custom relay probe asks the server for its allowlisted index, never the raw host", async () => {
   const requested: string[] = [];

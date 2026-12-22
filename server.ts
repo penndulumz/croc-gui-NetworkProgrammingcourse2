@@ -173,6 +173,7 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
         localDualRelayURL: "/ws-dual",
         relayAddresses: [`${embedded.host}:${embedded.ports[0]}`],
         relayPassword: embedded.password,
+        embeddedRelay: true,
         configError: null,
         lanHost: lanHostSnapshot(),
       };
@@ -183,6 +184,7 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
       localDualRelayURL: "/ws-dual",
       relayAddresses: bridgeConfig.relayHosts.map((host) => `${host}:${controlPort}`),
       relayPassword: bridgeConfig.relayPassword,
+      embeddedRelay: false,
       configError: bridgeConfig.configError ?? null,
       lanHost: lanHostSnapshot(),
     };

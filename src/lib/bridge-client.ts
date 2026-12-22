@@ -47,6 +47,11 @@ export type RelayClusterStatus = BridgeStatusResponse;
 export interface BridgePublicConfig {
   relayAddresses: string[];
   relayPassword: string;
+  /**
+   * True when the relay list is the LAN Host's embedded Croc relay, reachable
+   * only through the host's Bridge Server. Native direct TCP must not dial it.
+   */
+  hostEmbeddedRelay?: boolean;
 }
 
 export { deriveBridgeURL };
@@ -72,32 +77,50 @@ export function publicRelayUnavailableMessage(locale: "vi" | "en" = "vi"): strin
 }
 
 export function extractBridgePublicConfig(status: BridgeStatusResponse | null): BridgePublicConfig | null {
+  const runtimeCfg =
+    typeof window !== "undefined"
+      ? (window as unknown as {
+          __CROC_RUNTIME_CONFIG__?: {
+            relayAddresses?: string[];
+            relayPassword?: string;
+            embeddedRelay?: boolean;
+          };
+        }).__CROC_RUNTIME_CONFIG__
+      : undefined;
+
+  // The LAN Host's embedded relay is advertised on loopback. Every peer,
+  // including the Android APK, reaches it through the host's Bridge Server, so
+  // the embedded flag wins over the native direct-TCP public default.
+  if (runtimeCfg?.embeddedRelay === true && runtimeCfg.relayAddresses?.length) {
+    return {
+      relayAddresses: runtimeCfg.relayAddresses,
+      relayPassword: runtimeCfg.relayPassword ?? "pass123",
+      hostEmbeddedRelay: true,
+    };
+  }
+
   // The Android APK can open native TCP sockets to the official Croc relays,
   // so its public profile does not depend on a Bridge Server configuration.
   if (hasNativeDirectTcp()) {
     return {
       relayAddresses: [...DEFAULT_PUBLIC_RELAY_ADDRESSES],
       relayPassword: "pass123",
+      hostEmbeddedRelay: false,
     };
   }
-
-  const runtimeCfg =
-    typeof window !== "undefined"
-      ? (window as unknown as {
-          __CROC_RUNTIME_CONFIG__?: { relayAddresses?: string[]; relayPassword?: string };
-        }).__CROC_RUNTIME_CONFIG__
-      : undefined;
 
   if (runtimeCfg?.relayAddresses && runtimeCfg.relayAddresses.length > 0) {
     return {
       relayAddresses: runtimeCfg.relayAddresses,
       relayPassword: runtimeCfg.relayPassword ?? "pass123",
+      hostEmbeddedRelay: false,
     };
   }
   if (!status) return null;
   return {
     relayAddresses: status.publicRelays.map((r) => r.address),
     relayPassword: "pass123",
+    hostEmbeddedRelay: false,
   };
 }
 
@@ -121,48 +144,30 @@ export interface CrocRuntimeConfigPayload {
   localDualRelayURL?: string;
   relayAddresses?: string[];
   relayPassword?: string;
+  /** True when `relayAddresses` is the LAN Host's loopback embedded relay. */
+  embeddedRelay?: boolean;
 }
 
-let runtimeConfigFetchedFrom: string | null = null;
+let runtimeConfigOrigin: string | null = null;
 
 /**
- * With a build default or device override (native APK or static build), fetches
- * `GET /api/runtime-config` from that origin. Without one, the page keeps its
- * same-origin behavior and `/api/relays/status` supplies the relay list.
- */
-export async function ensureRuntimeConfig(signal?: AbortSignal): Promise<void> {
-  if (typeof window === "undefined") return;
-  const origin = configuredBridgeOrigin();
-  if (!origin) {
-    if (runtimeConfigFetchedFrom) {
-      // The configured origin was cleared: drop the config fetched from it.
-      delete window.__CROC_RUNTIME_CONFIG__;
-      runtimeConfigFetchedFrom = null;
-    }
-    return;
-  }
-  if (runtimeConfigFetchedFrom === origin && window.__CROC_RUNTIME_CONFIG__) return;
-  try {
-    const response = await fetch(`${origin}/api/runtime-config`, { cache: "no-store", signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    window.__CROC_RUNTIME_CONFIG__ = (await response.json()) as CrocRuntimeConfigPayload;
-    runtimeConfigFetchedFrom = origin;
-  } catch {
-    if (signal?.aborted) return;
-    // A config.js from another server must not leak relay lists into this origin.
-    delete window.__CROC_RUNTIME_CONFIG__;
-    runtimeConfigFetchedFrom = null;
-  }
-}
-
-/**
- * Re-reads `/api/runtime-config` from the active Bridge Server even when a
+ * Reads `/api/runtime-config` from the active Bridge Server, even when a
  * same-origin page already loaded `/config.js` at startup. Starting or stopping
  * a LAN Host changes the advertised relay list, so the host window must not keep
  * routing Standard Mode to the previous (public) relays.
+ *
+ * This is the only runtime-config fetch path: with a device/build origin it hits
+ * that origin, and without one it hits the page's own origin.
  */
 export async function refreshRuntimeConfig(signal?: AbortSignal): Promise<void> {
   if (typeof window === "undefined") return;
+  const origin = configuredBridgeOrigin();
+  if (!origin && runtimeConfigOrigin) {
+    // The configured origin was cleared: a config fetched from it must not leak
+    // into this origin.
+    delete window.__CROC_RUNTIME_CONFIG__;
+    runtimeConfigOrigin = null;
+  }
   try {
     const response = await fetch(bridgeHttpURL("/api/runtime-config"), {
       cache: "no-store",
@@ -170,6 +175,7 @@ export async function refreshRuntimeConfig(signal?: AbortSignal): Promise<void> 
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     window.__CROC_RUNTIME_CONFIG__ = (await response.json()) as CrocRuntimeConfigPayload;
+    runtimeConfigOrigin = origin;
   } catch {
     if (signal?.aborted) return;
     // Keep the previous snapshot; a transient failure should not drop relays.

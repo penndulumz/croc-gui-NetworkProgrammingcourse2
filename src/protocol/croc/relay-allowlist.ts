@@ -11,7 +11,8 @@
  * The public pool is always reachable. A Custom Relay is reachable only when the
  * user saved it locally and the app handed it to the native bridge through
  * `configureAllowedRelays`, so a compromised WebView cannot use the native
- * interface to scan arbitrary hosts or LAN addresses.
+ * interface to scan arbitrary hosts or LAN addresses. The underlying policy is
+ * recorded in `docs/adr/0009-ssrf-private-relay-policy.md`.
  */
 
 /** Official public Croc relay hosts maintained by the upstream Croc project. */

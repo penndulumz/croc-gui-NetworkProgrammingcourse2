@@ -99,6 +99,13 @@ export class CrocSocket {
     port: string,
     signal?: AbortSignal,
     relayAddress?: string,
+    /**
+     * True when the relay is the LAN Host's embedded relay. It is advertised as
+     * `127.0.0.1:<port>`, which only the host process can reach, so even an
+     * Android peer must go through the host's Bridge Server `/ws` instead of
+     * opening a raw native TCP socket to its own loopback.
+     */
+    hostEmbeddedRelay = false,
   ) {
     return new Promise<CrocSocket>((resolve, reject) => {
       if (signal?.aborted) {
@@ -107,7 +114,7 @@ export class CrocSocket {
       }
       let socket: WebSocket;
       try {
-        socket = hasNativeDirectTcp() && relayAddress
+        socket = hasNativeDirectTcp() && relayAddress && !hostEmbeddedRelay
           ? connectNativeRelaySocket(relayAddress, port)
           : new WebSocket(bridgeForPort(bridge, relayIndex, port));
       } catch (error) {
