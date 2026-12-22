@@ -15,6 +15,7 @@ function status(overrides: Partial<LanHostStatus> = {}): LanHostStatus {
     port: 3443,
     host: "0.0.0.0",
     certFingerprint: "AA:BB",
+    relay: null,
     ...overrides,
   };
 }
@@ -50,6 +51,7 @@ test("normalizeLanHostStatus ignores malformed payloads and defaults the optiona
     port: null,
     host: null,
     certFingerprint: null,
+    relay: null,
   });
 
   assert.deepEqual(normalizeLanHostStatus({ running: false }), {
@@ -59,5 +61,21 @@ test("normalizeLanHostStatus ignores malformed payloads and defaults the optiona
     port: null,
     host: null,
     certFingerprint: null,
+    relay: null,
   });
+});
+
+test("normalizeLanHostStatus keeps the embedded relay ports Standard Mode needs", () => {
+  const parsed = normalizeLanHostStatus({
+    running: true,
+    joinUrl: "https://192.168.1.10:3443/",
+    relay: { controlPort: 9009, dataPorts: [9010, 9011, "nope"] },
+  });
+  assert.deepEqual(parsed?.relay, { controlPort: 9009, dataPorts: [9010, 9011] });
+
+  assert.equal(
+    normalizeLanHostStatus({ running: true, relay: { controlPort: 0 } })?.relay,
+    null,
+  );
+  assert.equal(normalizeLanHostStatus({ running: false, relay: { controlPort: 9009 } })?.relay, null);
 });

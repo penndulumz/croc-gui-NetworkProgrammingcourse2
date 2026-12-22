@@ -151,7 +151,32 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
     next();
   });
 
+  const lanHostSnapshot = () => lanHostController?.statusSnapshot() ?? emptyLanHostStatus();
+
+  /** The embedded relay is server-owned; clients never contribute host or ports. */
+  const effectiveBridgeConfig = (): BridgeConfig => {
+    const embedded = lanHostController?.embeddedRelay() ?? null;
+    if (!embedded) return bridgeConfig;
+    return {
+      ...bridgeConfig,
+      embeddedRelay: { host: embedded.host, ports: embedded.ports },
+    };
+  };
+
   const buildRuntimeConfig = () => {
+    const embedded = lanHostController?.embeddedRelay() ?? null;
+    if (embedded) {
+      // Exactly one relay while the LAN Host is active, so Standard Mode index 0
+      // resolves to the embedded relay on every peer.
+      return {
+        bridgeURL: "/ws",
+        localDualRelayURL: "/ws-dual",
+        relayAddresses: [`${embedded.host}:${embedded.ports[0]}`],
+        relayPassword: embedded.password,
+        configError: null,
+        lanHost: lanHostSnapshot(),
+      };
+    }
     const controlPort = bridgeConfig.allowedPorts[0] || "9009";
     return {
       bridgeURL: "/ws",
@@ -159,7 +184,7 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
       relayAddresses: bridgeConfig.relayHosts.map((host) => `${host}:${controlPort}`),
       relayPassword: bridgeConfig.relayPassword,
       configError: bridgeConfig.configError ?? null,
-      lanHost: lanHostController?.statusSnapshot() ?? emptyLanHostStatus(),
+      lanHost: lanHostSnapshot(),
     };
   };
 
@@ -178,7 +203,7 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
   // whether the host is running. This route is deliberately public.
   app.get("/api/lan-host", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    res.json(lanHostController?.statusSnapshot() ?? emptyLanHostStatus());
+    res.json(lanHostSnapshot());
   });
 
   // Start/stop are owned by the desktop shell, never by a joined peer: they
@@ -231,20 +256,34 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
   });
 
   app.get("/api/relays/status", (_req, res) => {
-    const controlPort = bridgeConfig.allowedPorts[0] || "9009";
+    const embedded = lanHostController?.embeddedRelay() ?? null;
+    const controlPort = embedded?.ports[0] ?? bridgeConfig.allowedPorts[0] ?? "9009";
+    const publicRelays = embedded
+      ? [
+          {
+            index: 0,
+            id: "lan-host-0",
+            name: "LAN Host Relay",
+            host: embedded.host,
+            port: controlPort,
+            address: `${embedded.host}:${controlPort}`,
+            kind: "public",
+          },
+        ]
+      : bridgeConfig.relayHosts.map((host, index) => ({
+          index,
+          id: `public-${index}`,
+          name: `Croc Public #${index + 1}`,
+          host,
+          port: controlPort,
+          address: `${host}:${controlPort}`,
+          kind: "public",
+        }));
     res.json({
-      publicRelays: bridgeConfig.relayHosts.map((host, index) => ({
-        index,
-        id: `public-${index}`,
-        name: `Croc Public #${index + 1}`,
-        host,
-        port: controlPort,
-        address: `${host}:${controlPort}`,
-        kind: "public",
-      })),
+      publicRelays,
       localDualRelay: dualRelayNode.getStats(),
       allowedPorts: bridgeConfig.allowedPorts,
-      configError: bridgeConfig.configError ?? null,
+      configError: embedded ? null : bridgeConfig.configError ?? null,
     });
   });
 
@@ -265,14 +304,15 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
 
     if (target === "public") {
       const indexParam = String(req.query.index ?? "");
-      const defaultPort = bridgeConfig.allowedPorts[0] || "9009";
+      const embedded = lanHostController?.embeddedRelay() ?? null;
+      const defaultPort = embedded?.ports[0] ?? bridgeConfig.allowedPorts[0] ?? "9009";
       // A Custom Relay can live on any allowlisted port, so clients pass the port
       // explicitly; it is still validated against CROC_ALLOWED_PORTS below.
       const portParam =
         typeof req.query.port === "string" && req.query.port.trim()
           ? req.query.port.trim()
           : defaultPort;
-      const resolved = resolveAllowedTarget(bridgeConfig, indexParam, portParam);
+      const resolved = resolveAllowedTarget(effectiveBridgeConfig(), indexParam, portParam);
       if (!resolved.ok) {
         res.status(resolved.statusCode).json({ ok: false, error: resolved.error });
         return;
@@ -321,7 +361,7 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
 
     if (parsed.pathname === "/ws") {
       const target = resolveAllowedTarget(
-        bridgeConfig,
+        effectiveBridgeConfig(),
         parsed.searchParams.get("relay"),
         parsed.searchParams.get("port"),
       );

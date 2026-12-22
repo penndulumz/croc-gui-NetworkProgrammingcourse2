@@ -49,8 +49,9 @@ is regenerated only when the address set changes. It is never committed or shipp
   no new relay protocol is introduced here. The `lan-host` Relay Profile routes Enhanced Mode to
   that embedded relay instead of public Croc relays; pages served by a running LAN Host select it
   automatically when the profile is still the default `public`.
-- Standard Mode over the LAN Host needs a Croc-wire relay and is a separate ticket; until then the
-  Standard Mode public-relay warning stays visible for the LAN Host profile.
+- Standard Mode over the LAN Host runs through the embedded Croc-wire relay described in ADR 0007;
+  while the host is active it is the only advertised relay, so the public-relay warning no longer
+  applies to the LAN Host profile.
 - WebSocket upgrades now require an explicit Origin check (same-origin, native-shell, loopback, the
   host's own LAN origins, or no Origin at all for CLI/test clients). Before this, any web page a
   LAN user visited could use the bridge as a proxy.

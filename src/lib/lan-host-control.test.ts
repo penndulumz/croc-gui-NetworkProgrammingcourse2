@@ -16,6 +16,7 @@ const runningStatus = {
   port: 3443,
   host: "0.0.0.0",
   certFingerprint: "AA:BB",
+  relay: null,
 };
 
 test("The LAN Host control only appears when the desktop shell exposes it", () => {

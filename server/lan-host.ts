@@ -7,6 +7,8 @@ import path from "node:path";
 import type { Duplex } from "node:stream";
 import selfsigned from "selfsigned";
 import type { LanHostStatus } from "../src/lib/lan-host.ts";
+import { PUBLIC_CROC_DEFAULT_PASS } from "./bridge-allowlist.ts";
+import { CrocRelay, DEFAULT_CROC_RELAY_PORTS } from "./croc-relay.ts";
 
 /**
  * LAN Host: a second HTTPS listener on the local network that serves the same
@@ -31,6 +33,10 @@ export interface LanHostServerOptions {
    * `npm run dev` server exposes a read-only LAN Host like before.
    */
   controlToken?: string | null;
+  /** Control port first, then data ports, for the embedded Croc relay. */
+  relayPorts?: number[];
+  /** Embedded Croc relay admission password. Defaults to Croc's `pass123`. */
+  relayPassword?: string;
 }
 
 export interface ResolvedLanHostOptions {
@@ -39,6 +45,8 @@ export interface ResolvedLanHostOptions {
   bindHost: string;
   certDir: string;
   controlToken: string | null;
+  relayPorts: number[];
+  relayPassword: string;
 }
 
 export const DEFAULT_LAN_HOST_PORT = 3443;
@@ -50,6 +58,7 @@ const EMPTY_STATUS: LanHostStatus = {
   port: null,
   host: null,
   certFingerprint: null,
+  relay: null,
 };
 
 /** Snapshot used while the LAN Host is off (and in runtime config before it starts). */
@@ -62,6 +71,15 @@ export function resolveLanHostOptions(input?: LanHostServerOptions): ResolvedLan
   const envPort = Number(process.env.CROCFLOW_LAN_HOST_PORT ?? "");
   const requestedPort = input?.port ?? (Number.isFinite(envPort) && envPort > 0 ? envPort : DEFAULT_LAN_HOST_PORT);
   const requestedToken = input?.controlToken ?? process.env.CROCFLOW_LAN_HOST_TOKEN ?? "";
+  const rawRelayPorts = (process.env.CROCFLOW_LAN_RELAY_PORTS ?? "").trim();
+  const envRelayPorts = rawRelayPorts
+    ? rawRelayPorts
+        .split(",")
+        .map((port) => Number(port.trim()))
+        .filter((port) => Number.isInteger(port) && port >= 0 && port <= 65535)
+    : [];
+  const requestedRelayPorts =
+    input?.relayPorts ?? (envRelayPorts.length > 0 ? envRelayPorts : DEFAULT_CROC_RELAY_PORTS);
   return {
     enabled: input?.enabled ?? envEnabled,
     port: Number.isFinite(requestedPort) && requestedPort >= 0 ? requestedPort : DEFAULT_LAN_HOST_PORT,
@@ -71,6 +89,11 @@ export function resolveLanHostOptions(input?: LanHostServerOptions): ResolvedLan
       process.env.CROCFLOW_LAN_HOST_CERT_DIR ??
       path.join(os.homedir(), ".crocflow", "lan-host"),
     controlToken: String(requestedToken).trim() || null,
+    relayPorts:
+      requestedRelayPorts.length > 0 ? [...requestedRelayPorts] : [...DEFAULT_CROC_RELAY_PORTS],
+    relayPassword:
+      String(input?.relayPassword ?? process.env.CROCFLOW_LAN_RELAY_PASSWORD ?? "").trim() ||
+      PUBLIC_CROC_DEFAULT_PASS,
   };
 }
 
@@ -291,6 +314,7 @@ export interface LanHostControllerConfig {
 export class LanHostController {
   private readonly config: LanHostControllerConfig;
   private server: https.Server | null = null;
+  private relay: CrocRelay | null = null;
   private sockets = new Set<Duplex>();
   private status: LanHostStatus = { ...EMPTY_STATUS, addresses: [] };
   private starting: Promise<LanHostStatus> | null = null;
@@ -311,6 +335,24 @@ export class LanHostController {
     return snapshot.addresses.map((address) => `https://${address}:${snapshot.port}`);
   }
 
+  /**
+   * Loopback relay endpoints while the host is running. The Bridge Server uses
+   * this server-owned value (never a client request) to resolve
+   * `/ws?relay=0&port=<port>` to the embedded Croc relay.
+   */
+  embeddedRelay(): { host: string; ports: string[]; password: string } | null {
+    const relay = this.status.relay;
+    if (!this.status.running || !relay) return null;
+    return {
+      host: "127.0.0.1",
+      ports: [
+        String(relay.controlPort),
+        ...relay.dataPorts.map((port) => String(port)),
+      ],
+      password: this.config.options.relayPassword,
+    };
+  }
+
   async start(): Promise<LanHostStatus> {
     if (this.server) return this.statusSnapshot();
     if (this.starting) return this.starting;
@@ -324,15 +366,48 @@ export class LanHostController {
 
   async stop(): Promise<void> {
     const server = this.server;
+    const relay = this.relay;
     this.server = null;
+    this.relay = null;
     this.status = { ...EMPTY_STATUS, addresses: [] };
-    if (!server) return;
-    for (const socket of this.sockets) socket.destroy();
-    this.sockets.clear();
-    await new Promise<void>((resolve) => {
-      server.close(() => resolve());
-      (server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
+    if (server) {
+      for (const socket of this.sockets) socket.destroy();
+      this.sockets.clear();
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        (server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
+      });
+    }
+    await relay?.stop();
+  }
+
+  private async startEmbeddedRelay(): Promise<CrocRelay> {
+    const { options, log } = this.config;
+    const relay = new CrocRelay({
+      bindHost: "127.0.0.1",
+      ports: options.relayPorts,
+      password: options.relayPassword,
+      log,
     });
+    try {
+      await relay.start();
+      return relay;
+    } catch (error) {
+      // The official 9009-9013 range may already belong to a local `croc relay`
+      // or a second CrocFlow instance. The banner carries the actual ports, so
+      // falling back to ephemeral ports keeps the host usable.
+      if (!options.relayPorts.some((port) => port !== 0)) throw error;
+      const message = describeLanHostStartError(error, options.relayPorts[0]);
+      log?.(`[lan-host] relay ports unavailable (${message}); using ephemeral ports`);
+      const fallback = new CrocRelay({
+        bindHost: "127.0.0.1",
+        ports: options.relayPorts.map(() => 0),
+        password: options.relayPassword,
+        log,
+      });
+      await fallback.start();
+      return fallback;
+    }
   }
 
   private async startListener(): Promise<LanHostStatus> {
@@ -341,8 +416,13 @@ export class LanHostController {
     // A machine with no LAN interface (CI, airplane mode) still gets a usable
     // loopback join address instead of a broken host.
     const addresses = lanAddresses.length > 0 ? lanAddresses : ["127.0.0.1"];
+    let relay: CrocRelay | null = null;
 
     try {
+      relay = await this.startEmbeddedRelay();
+      this.relay = relay;
+      const relayStatus = relay.status()!;
+
       const material = await loadOrCreateCertificate(options.certDir, addresses);
       const server = https.createServer({ key: material.key, cert: material.cert }, app);
       server.on("upgrade", onUpgrade);
@@ -378,10 +458,20 @@ export class LanHostController {
         port,
         host: options.bindHost,
         certFingerprint: material.fingerprint,
+        relay: {
+          controlPort: relayStatus.controlPort,
+          dataPorts: [...relayStatus.dataPorts],
+        },
       };
       log?.(`[lan-host] listening on https://${options.bindHost}:${port} (join: ${this.status.joinUrl})`);
+      log?.(
+        `[lan-host] embedded Croc relay on 127.0.0.1:${relayStatus.controlPort} ` +
+          `(data: ${relayStatus.dataPorts.join(",")})`,
+      );
       return this.statusSnapshot();
     } catch (error) {
+      await relay?.stop();
+      this.relay = null;
       const message = describeLanHostStartError(error, options.port);
       this.status = { ...EMPTY_STATUS, addresses: [], error: message };
       log?.(`[lan-host] failed to start: ${message}`);

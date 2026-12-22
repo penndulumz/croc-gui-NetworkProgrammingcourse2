@@ -89,7 +89,7 @@ test("LAN Host serves the app over HTTPS, reports a join address, and reuses its
     useViteDev: false,
     port: 0,
     host: "127.0.0.1",
-    lanHost: { enabled: true, port: 0, certDir },
+    lanHost: { enabled: true, port: 0, certDir, relayPorts: [0, 0, 0, 0, 0] },
   });
 
   try {
@@ -149,7 +149,7 @@ test("Two clients join the LAN Host over HTTPS and complete an Enhanced transfer
     useViteDev: false,
     port: 0,
     host: "127.0.0.1",
-    lanHost: { enabled: true, port: 0, certDir },
+    lanHost: { enabled: true, port: 0, certDir, relayPorts: [0, 0, 0, 0, 0] },
   });
   const ac = new AbortController();
 
@@ -214,7 +214,7 @@ test("A client that was not served by the LAN Host joins through the reported or
     useViteDev: false,
     port: 0,
     host: "127.0.0.1",
-    lanHost: { enabled: true, port: 0, certDir },
+    lanHost: { enabled: true, port: 0, certDir, relayPorts: [0, 0, 0, 0, 0] },
   });
 
   try {
@@ -285,7 +285,7 @@ test("LAN Host rejects a WebSocket upgrade from a foreign web origin", async () 
     useViteDev: false,
     port: 0,
     host: "127.0.0.1",
-    lanHost: { enabled: true, port: 0, certDir },
+    lanHost: { enabled: true, port: 0, certDir, relayPorts: [0, 0, 0, 0, 0] },
   });
 
   try {

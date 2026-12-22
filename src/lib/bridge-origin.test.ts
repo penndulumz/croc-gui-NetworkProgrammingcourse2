@@ -125,6 +125,28 @@ test("served by the Bridge Server with nothing saved, URLs resolve exactly as be
   assert.equal(bridgeHttpURL("/healthz", secure), "/healthz");
 });
 
+test("share links use the LAN Host join address inside the host window", () => {
+  const globalScope = globalThis as unknown as { window?: unknown };
+  const previousWindow = globalScope.window;
+  globalScope.window = {
+    __CROC_RUNTIME_CONFIG__: {
+      lanHost: { running: true, joinUrl: "https://192.168.1.10:3443/" },
+    },
+  };
+  try {
+    const sameOrigin = { storage: new MemoryStorage(), location: servedHttp, native: false };
+    assert.equal(shareLinkOrigin(sameOrigin), "https://192.168.1.10:3443");
+
+    // An explicitly configured Bridge Server origin still wins for native shells.
+    const storage = new MemoryStorage();
+    saveBridgeOrigin("https://relay.campus.edu", storage);
+    const native = { storage, location: capacitorPage, native: true };
+    assert.equal(shareLinkOrigin(native), "https://relay.campus.edu");
+  } finally {
+    globalScope.window = previousWindow;
+  }
+});
+
 test("native shell with nothing saved reports a missing origin", () => {
   const env = { storage: new MemoryStorage(), location: capacitorPage, native: true };
   assert.equal(resolveBridgeOrigin(env), null);

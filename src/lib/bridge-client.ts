@@ -154,3 +154,24 @@ export async function ensureRuntimeConfig(signal?: AbortSignal): Promise<void> {
     runtimeConfigFetchedFrom = null;
   }
 }
+
+/**
+ * Re-reads `/api/runtime-config` from the active Bridge Server even when a
+ * same-origin page already loaded `/config.js` at startup. Starting or stopping
+ * a LAN Host changes the advertised relay list, so the host window must not keep
+ * routing Standard Mode to the previous (public) relays.
+ */
+export async function refreshRuntimeConfig(signal?: AbortSignal): Promise<void> {
+  if (typeof window === "undefined") return;
+  try {
+    const response = await fetch(bridgeHttpURL("/api/runtime-config"), {
+      cache: "no-store",
+      signal,
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    window.__CROC_RUNTIME_CONFIG__ = (await response.json()) as CrocRuntimeConfigPayload;
+  } catch {
+    if (signal?.aborted) return;
+    // Keep the previous snapshot; a transient failure should not drop relays.
+  }
+}
