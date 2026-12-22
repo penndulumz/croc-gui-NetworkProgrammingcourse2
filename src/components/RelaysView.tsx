@@ -46,6 +46,8 @@ import {
 import { formatBytes } from "../lib/format";
 import type { Locale, Translations } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
+import type { LanHostStatus } from "../lib/lan-host";
+import { LanHostCard } from "./LanHostCard";
 import { hasNativeDirectTcp, configureNativeRelayAllowlist } from "../protocol/croc/native-tcp";
 
 export interface RelaysViewProps {
@@ -55,6 +57,8 @@ export interface RelaysViewProps {
   onChangeRelayProfile: (mode: RelayProfileMode) => void;
   onRefreshStatus: () => void;
   onBridgeOriginChanged?: () => void;
+  /** Read-only LAN Host snapshot; `null` when the Bridge Server status is unknown. */
+  lanHostStatus?: LanHostStatus | null;
   locale?: Locale;
 }
 
@@ -134,6 +138,7 @@ export function RelaysView({
   onChangeRelayProfile,
   onRefreshStatus,
   onBridgeOriginChanged,
+  lanHostStatus,
   locale = "vi",
 }: RelaysViewProps) {
   const t = getTranslations(locale);
@@ -568,6 +573,13 @@ export function RelaysView({
       </div>
 
       {/* Live Local Dual-Relay Counters */}
+      <LanHostCard
+        status={lanHostStatus ?? null}
+        locale={locale}
+        relayProfile={relayProfile}
+        onChangeRelayProfile={onChangeRelayProfile}
+      />
+
       {relayStatus && (
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-5">

@@ -19,6 +19,12 @@ export function RelayProfileBanner({
 }: RelayProfileBannerProps) {
   const t = getTranslations(locale);
   const isLocalProfile = isLocalLabProfile(relayProfile);
+  const profileTitle =
+    relayProfile === "lan-host"
+      ? t.relayProfile.lanHostTitle
+      : isLocalProfile
+        ? t.relayProfile.localLabTitle
+        : t.relayProfile.publicRelaysTitle;
 
   return (
     <>
@@ -32,9 +38,8 @@ export function RelayProfileBanner({
               }`}
               aria-hidden="true"
             />
-            {isLocalProfile ? t.relayProfile.localLabTitle : t.relayProfile.publicRelaysTitle}
-          </span>
-        </div>
+            {profileTitle}
+          </span>        </div>
         {onChangeRelayProfile && (
           <button
             type="button"

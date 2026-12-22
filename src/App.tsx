@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ChevronDown, ChevronUp } from "lucide-react";
 import { AppShell } from "./components/AppShell";
 import { SendView } from "./components/SendView";
@@ -30,6 +30,11 @@ import {
   type RelayProfileMode,
 } from "./lib/relay-manager";
 import { parseShareLink } from "./lib/share-link";
+import {
+  fetchLanHostStatus,
+  readRuntimeLanHostStatus,
+  type LanHostStatus,
+} from "./lib/lan-host";
 import {
   applyThemeToDocument,
   persistTheme,
@@ -84,6 +89,7 @@ export const App: React.FC = () => {
 
   const [bridgeHealthy, setBridgeHealthy] = useState<boolean | null>(null);
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatusResponse | null>(null);
+  const [lanHostStatus, setLanHostStatus] = useState<LanHostStatus | null>(null);
   const [relayProfile, setRelayProfile] = useState<RelayProfileMode>(() =>
     hasNativeDirectTcp() ? "public" : loadRelayProfile(),
   );
@@ -126,12 +132,14 @@ export const App: React.FC = () => {
   const loadBridge = useCallback(async (signal?: AbortSignal) => {
     try {
       await ensureRuntimeConfig(signal);
-      const [healthy, status] = await Promise.all([
+      const [healthy, status, lanHost] = await Promise.all([
         fetchBridgeHealth(signal),
         fetchBridgeStatus(signal),
+        fetchLanHostStatus(signal).catch(() => null),
       ]);
       setBridgeHealthy(healthy);
       setBridgeStatus(status);
+      setLanHostStatus(lanHost ?? readRuntimeLanHostStatus());
     } catch {
       if (signal?.aborted) return;
       setBridgeHealthy(false);
@@ -143,6 +151,20 @@ export const App: React.FC = () => {
     void loadBridge(controller.signal);
     return () => controller.abort();
   }, [loadBridge]);
+
+  // A page served by a LAN Host must route Enhanced Mode through the host's
+  // embedded dual relay (offline) instead of public Croc relays. Only override
+  // the default `public` profile; an explicit local/lan-host choice is kept.
+  const lanHostProfileApplied = useRef(false);
+  useEffect(() => {
+    if (!lanHostStatus?.running) {
+      lanHostProfileApplied.current = false;
+      return;
+    }
+    if (lanHostProfileApplied.current) return;
+    lanHostProfileApplied.current = true;
+    setRelayProfile((prev) => (prev === "public" ? "lan-host" : prev));
+  }, [lanHostStatus?.running]);
 
   const rawBridgeConfig = extractBridgePublicConfig(bridgeStatus);
   const bridgeConfigKey = rawBridgeConfig
@@ -293,6 +315,7 @@ export const App: React.FC = () => {
           onChangeRelayProfile={handleChangeRelayProfile}
           onRefreshStatus={() => void loadBridge()}
           onBridgeOriginChanged={handleBridgeOriginChanged}
+          lanHostStatus={lanHostStatus}
         />
       ) : activeNav === "history" ? (
         <HistoryGroupView

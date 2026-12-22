@@ -1,0 +1,61 @@
+# 0006: LAN Host over an HTTPS Listener with a Self-Signed Certificate
+
+Status: accepted
+
+A device on the same Wi-Fi must be able to transfer files with CrocFlow when the venue has no
+Internet or blocks outbound TCP. The chosen topology is **LAN Host**: one desktop (or, later,
+Android) instance serves the existing web app from an embedded HTTPS listener on the local
+network, and every other device joins it as an ordinary web client. The listener reuses the same
+express app and WebSocket upgrade handler as the loopback/desktop listener (`/healthz`, `/api/*`,
+`/config.js`, `/ws`, `/ws-dual`), so there is one application, not a second server fork.
+
+The listener is **HTTPS with a generated self-signed certificate**, and that is a functional
+requirement rather than a cosmetic one. Browsers expose `crypto.subtle` only in a secure context,
+so `http://192.168.x.x:<port>` has no Web Crypto: PAKE, PBKDF2, HKDF, AES-GCM and the room hash all
+fail and every transfer path aborts with the app's own "requires Web Crypto" error. `localhost` is
+secure, a LAN IP is not. The certificate is generated on first start with IP SANs for the host's
+current LAN addresses, persisted under the user's config directory, and reused across restarts; it
+is regenerated only when the address set changes. It is never committed or shipped.
+
+## Considered Options
+
+- **Plain HTTP on the LAN plus a pure-JS crypto fallback** (`@noble/ciphers` for AES-GCM, noble
+  hashes everywhere): avoids the browser interstitial and would also work in an Android WebView.
+  Rejected for this ticket because it touches the byte-exact Standard Mode crypto path and needs
+  proof of identical output plus a slower per-chunk AES-GCM. Kept as a follow-up option.
+- **WebRTC or another serverless peer-to-peer transport**: rejected in the spec; browsers cannot
+  accept inbound TCP, and a LAN Host reuses the existing bridge/relay architecture.
+- **Automatic LAN discovery (mDNS/UDP broadcast)**: deferred. QR plus typeable `ip:port` is the
+  first cut.
+- **HTTP start/stop endpoints for the LAN Host**: rejected. A joined browser must be able to read
+  the join address but must never be able to stop or hijack the host. Start/stop is owned by the
+  server process (environment configuration) and, later, the Electron shell over IPC with a
+  per-launch token. `GET /api/lan-host` and the `lanHost` field in runtime config are read-only.
+
+## Consequences
+
+- A peer joins by opening the QR/`https://<ip>:<port>` address, accepting the certificate warning
+  once per device, and — if it is an already-installed client — entering that exact HTTPS origin in
+  the existing Bridge Server origin field. Joining works both same-origin (app served by the host)
+  and through the saved-origin path for native shells (the Android APK page origin is already in the
+  HTTP CORS and WebSocket Origin allowlists). The desktop window's loopback origin is allowed for
+  WebSocket upgrades but the HTTP API keeps its existing narrow CORS policy, so a browser page
+  served from a different origin still joins by opening the host's address rather than by pointing
+  at it cross-origin.
+- Enhanced Mode transfers run over the unchanged in-memory `LocalDualRelayNode` at `/ws-dual`, so
+  no new relay protocol is introduced here. The `lan-host` Relay Profile routes Enhanced Mode to
+  that embedded relay instead of public Croc relays; pages served by a running LAN Host select it
+  automatically when the profile is still the default `public`.
+- Standard Mode over the LAN Host needs a Croc-wire relay and is a separate ticket; until then the
+  Standard Mode public-relay warning stays visible for the LAN Host profile.
+- WebSocket upgrades now require an explicit Origin check (same-origin, native-shell, loopback, the
+  host's own LAN origins, or no Origin at all for CLI/test clients). Before this, any web page a
+  LAN user visited could use the bridge as a proxy.
+- The host's window and the joined pages have different origins, so `localStorage` history, device
+  aliases and saved origins are not shared between them. This is acceptable and documented.
+- Trade-offs of the self-signed certificate: one interstitial per device, no service-worker/PWA
+  install while the certificate is untrusted, an OS firewall prompt for the new port, and Android
+  WebView cannot click through the interstitial. Android hosting (ticket 07) therefore cannot reuse
+  this Node listener and is a genuine re-implementation with its own certificate handling.
+- The LAN Host binds `0.0.0.0` on a configurable port and reports every reachable IPv4 address;
+  machines without a LAN interface fall back to a loopback join address instead of failing.

@@ -2,10 +2,15 @@ import { bridgeHttpURL, bridgeWsURL, deriveBridgeURL } from "./bridge-origin";
 import { hasNativeDirectTcp, probeNativeRelay } from "../protocol/croc/native-tcp";
 import { isValidRelayHostSyntax } from "../protocol/croc/relay-allowlist";
 
-export type RelayProfileMode = "public" | "local-lab" | "local-dual";
+export type RelayProfileMode = "public" | "local-lab" | "local-dual" | "lan-host";
 
+/**
+ * True for every profile that routes Enhanced Mode through the embedded
+ * `/ws-dual` relay instead of public Croc relays. `lan-host` is the LAN Host
+ * profile: the same local dual relay, reached over the host's HTTPS listener.
+ */
 export function isLocalLabProfile(profile?: RelayProfileMode | null): boolean {
-  return profile === "local-lab" || profile === "local-dual";
+  return profile === "local-lab" || profile === "local-dual" || profile === "lan-host";
 }
 
 export interface RelayNodeEntry {
@@ -230,7 +235,14 @@ export function loadRelayProfile(storage?: StorageLike | null): RelayProfileMode
           ? localStorage
           : null;
     const saved = targetStorage?.getItem(RELAY_PROFILE_KEY);
-    if (saved === "public" || saved === "local-lab" || saved === "local-dual") return saved;
+    if (
+      saved === "public" ||
+      saved === "local-lab" ||
+      saved === "local-dual" ||
+      saved === "lan-host"
+    ) {
+      return saved;
+    }
   } catch {
     // Ignore storage read errors
   }
@@ -264,18 +276,21 @@ export function getRelayProfileEndpoints(
   protocol?: string,
   host?: string,
 ): RelayProfileEndpoints {
-  const isLocalLab = profile === "local-lab" || profile === "local-dual";
+  const isLocalLab = isLocalLabProfile(profile);
   // Explicit protocol/host (tests, callers) win; otherwise resolve via the Bridge Server origin.
   const explicit = protocol !== undefined && host !== undefined;
+  const isLanHost = profile === "lan-host";
   return {
     profile,
     standardBridgeURL: explicit ? deriveBridgeURL(protocol, host, "/ws") : bridgeWsURL("/ws"),
     enhancedDualURL: explicit ? deriveBridgeURL(protocol, host, "/ws-dual") : bridgeWsURL("/ws-dual"),
     isLocalLab,
-    label: isLocalLab ? "Local Lab" : "Public Relays",
-    badgeText: isLocalLab
-      ? "Local Dual-Relay Lab (Offline/LAN)"
-      : "Public Croc Relays",
+    label: isLanHost ? "LAN Host" : isLocalLab ? "Local Lab" : "Public Relays",
+    badgeText: isLanHost
+      ? "LAN Host (Offline LAN)"
+      : isLocalLab
+        ? "Local Dual-Relay Lab (Offline/LAN)"
+        : "Public Croc Relays",
   };
 }
 

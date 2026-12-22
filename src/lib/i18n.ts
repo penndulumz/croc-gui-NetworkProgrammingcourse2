@@ -317,6 +317,21 @@ export interface Translations {
     selfHostServerLabel: string;
     selfHostCopyBtn: string;
     selfHostCopied: string;
+    lanHostTitle: string;
+    lanHostDesc: string;
+    lanHostRunningBadge: string;
+    lanHostStoppedTitle: string;
+    lanHostStoppedDesc: string;
+    lanHostUnknown: string;
+    lanHostJoinLabel: string;
+    lanHostCopyBtn: string;
+    lanHostCopied: string;
+    lanHostJoinHint: string;
+    lanHostCertNote: string;
+    lanHostAddressesLabel: string;
+    lanHostUseProfileBtn: string;
+    lanHostProfileActive: string;
+    lanHostServerHint: string;
   };
   history: {
     title: string;
@@ -487,6 +502,7 @@ export interface Translations {
   relayProfile: {
     activeLabel: string;
     localLabTitle: string;
+    lanHostTitle: string;
     publicRelaysTitle: string;
     switchBtn: string;
     switchToLocalTitle: string;
@@ -808,6 +824,21 @@ export const DICTIONARY: Record<Locale, Translations> = {
       selfHostServerLabel: "2. Cho Bridge Server phép host này",
       selfHostCopyBtn: "Sao chép",
       selfHostCopied: "Đã sao chép",
+      lanHostTitle: "LAN Host · Máy chủ trong mạng LAN",
+      lanHostDesc: "Máy này phát ứng dụng CrocFlow qua HTTPS cho các thiết bị cùng Wi-Fi. Thiết bị khác mở địa chỉ bên dưới (hoặc quét mã QR), chấp nhận cảnh báo chứng chỉ tự ký, rồi truyền tệp bằng Chế độ Nâng cao mà không cần Internet.",
+      lanHostRunningBadge: "Đang chạy",
+      lanHostStoppedTitle: "LAN Host đang tắt",
+      lanHostStoppedDesc: "Bật LAN Host khi khởi động máy chủ bằng biến môi trường bên dưới (ứng dụng desktop sẽ có nút bật/tắt riêng). Khi chạy, máy này phát ứng dụng qua HTTPS cho mọi thiết bị trong mạng LAN.",
+      lanHostUnknown: "Chưa đọc được trạng thái LAN Host từ Bridge Server.",
+      lanHostJoinLabel: "Địa chỉ tham gia (Join address)",
+      lanHostCopyBtn: "Sao chép",
+      lanHostCopied: "Đã sao chép",
+      lanHostJoinHint: "Trên thiết bị kia: mở địa chỉ này bằng trình duyệt và chấp nhận cảnh báo chứng chỉ một lần. Nếu thiết bị đó đã cài CrocFlow, hãy nhập đúng địa chỉ HTTPS này vào ô “Địa chỉ Bridge Server” ở tab Relay.",
+      lanHostCertNote: "Chứng chỉ tự ký chỉ dùng trong mạng LAN. Trình duyệt sẽ cảnh báo “Not secure” — chọn Proceed/Advanced để tiếp tục. Kết nối vẫn được mã hóa TLS và PAKE bảo vệ khóa đầu cuối.",
+      lanHostAddressesLabel: "Địa chỉ khả dụng",
+      lanHostUseProfileBtn: "Dùng LAN Host",
+      lanHostProfileActive: "Đang dùng hồ sơ LAN Host",
+      lanHostServerHint: "CROCFLOW_LAN_HOST=1 CROCFLOW_LAN_HOST_PORT=3443 npm run dev",
     },
     history: {
       title: "Lịch sử & Nhóm làm việc",
@@ -978,6 +1009,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     relayProfile: {
       activeLabel: "Hồ sơ Relay:",
       localLabTitle: "Local Dual-Relay Lab (Offline/LAN)",
+      lanHostTitle: "LAN Host (Offline LAN)",
       publicRelaysTitle: "Public Croc Relays",
       switchBtn: "Đổi Relay",
       switchToLocalTitle: "Đổi sang Local Dual-Relay Lab",
@@ -1297,6 +1329,21 @@ export const DICTIONARY: Record<Locale, Translations> = {
       selfHostServerLabel: "2. Allow this host on the Bridge Server",
       selfHostCopyBtn: "Copy",
       selfHostCopied: "Copied",
+      lanHostTitle: "LAN Host · Share on your local network",
+      lanHostDesc: "This machine serves CrocFlow over HTTPS to devices on the same Wi-Fi. The other device opens the address below (or scans the QR code), accepts the self-signed certificate once, and transfers with Enhanced Mode — no Internet required.",
+      lanHostRunningBadge: "Running",
+      lanHostStoppedTitle: "LAN Host is off",
+      lanHostStoppedDesc: "Enable the LAN Host when starting the server with the environment variable below (the desktop app will get its own toggle). While running, this machine serves the app over HTTPS to every device on the LAN.",
+      lanHostUnknown: "Could not read the LAN Host status from the Bridge Server.",
+      lanHostJoinLabel: "Join address",
+      lanHostCopyBtn: "Copy",
+      lanHostCopied: "Copied",
+      lanHostJoinHint: "On the other device: open this address in a browser and accept the certificate warning once. If CrocFlow is already installed there, enter this exact HTTPS address in the “Bridge Server Address” field on the Relays tab.",
+      lanHostCertNote: "The self-signed certificate is for the LAN only. The browser will show a “Not secure” warning — choose Proceed/Advanced to continue. The connection is still TLS-encrypted and PAKE protects the end-to-end key.",
+      lanHostAddressesLabel: "Reachable addresses",
+      lanHostUseProfileBtn: "Use LAN Host",
+      lanHostProfileActive: "LAN Host profile active",
+      lanHostServerHint: "CROCFLOW_LAN_HOST=1 CROCFLOW_LAN_HOST_PORT=3443 npm run dev",
     },
     history: {
       title: "History & Groups",
@@ -1467,6 +1514,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     relayProfile: {
       activeLabel: "Relay Profile:",
       localLabTitle: "Local Dual-Relay Lab (Offline/LAN)",
+      lanHostTitle: "LAN Host (Offline LAN)",
       publicRelaysTitle: "Public Croc Relays",
       switchBtn: "Switch Relay",
       switchToLocalTitle: "Switch to Local Dual-Relay Lab",

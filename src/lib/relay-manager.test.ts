@@ -71,6 +71,27 @@ test("isLocalLabProfile recognizes both 'local-lab' and 'local-dual'", () => {
   assert.equal(isLocalLabProfile(null), false);
 });
 
+test("saveRelayProfile persists 'lan-host' and loadRelayProfile retrieves it", () => {
+  const storage = createMemoryStorage();
+  saveRelayProfile("lan-host", storage);
+  assert.equal(storage.data[RELAY_PROFILE_KEY], "lan-host");
+  assert.equal(loadRelayProfile(storage), "lan-host");
+});
+
+test("isLocalLabProfile treats the 'lan-host' profile as a local (offline) profile", () => {
+  assert.equal(isLocalLabProfile("lan-host"), true);
+});
+
+test("getRelayProfileEndpoints labels the 'lan-host' profile and keeps it on the local dual relay", () => {
+  const endpoints = getRelayProfileEndpoints("lan-host", "https:", "192.168.1.10:3443");
+  assert.equal(endpoints.profile, "lan-host");
+  assert.equal(endpoints.isLocalLab, true);
+  assert.equal(endpoints.label, "LAN Host");
+  assert.equal(endpoints.badgeText, "LAN Host (Offline LAN)");
+  assert.equal(endpoints.standardBridgeURL, "wss://192.168.1.10:3443/ws");
+  assert.equal(endpoints.enhancedDualURL, "wss://192.168.1.10:3443/ws-dual");
+});
+
 test("saveRelayProfile and loadRelayProfile handle null storage gracefully", () => {
   assert.doesNotThrow(() => saveRelayProfile("public", null));
   assert.equal(loadRelayProfile(null), "public");
