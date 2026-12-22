@@ -198,6 +198,68 @@ test("Bridge Server exposes /api/runtime-config and narrow CORS for native-shell
   }
 });
 
+test("WebSocket upgrades reject a foreign Origin while same-origin, loopback, native-shell and originless clients stay allowed", async () => {
+  const server = await createCrocFlowServer({ useViteDev: false, port: 0, host: "127.0.0.1" });
+  const { port } = await server.listen(0, "127.0.0.1");
+  const socketUrl = `ws://127.0.0.1:${port}/ws-dual?channel=alpha&room=cf-origin-check&role=receiver`;
+
+  const attempt = (origin?: string) =>
+    new Promise<number | "open">((resolve, reject) => {
+      const ws = new WebSocket(socketUrl, origin ? { origin } : undefined);
+      ws.once("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0));
+      ws.once("open", () => {
+        ws.close();
+        resolve("open");
+      });
+      ws.once("error", () => {
+        // Expected right after unexpected-response
+      });
+      setTimeout(() => reject(new Error(`WebSocket attempt hung (origin: ${origin ?? "none"})`)), 3000);
+    });
+
+  try {
+    assert.equal(await attempt(), "open", "originless clients (CLI, tests) must keep working");
+    assert.equal(await attempt(`http://127.0.0.1:${port}`), "open", "same-origin page");
+    assert.equal(await attempt("https://localhost"), "open", "native shell");
+    assert.equal(await attempt("http://127.0.0.1:5173"), "open", "desktop/loopback dev window");
+    assert.equal(await attempt("https://evil.example.com"), 403, "foreign web page");
+    assert.equal(await attempt("http://192.168.1.20"), 403, "foreign LAN page");
+  } finally {
+    await server.close();
+  }
+});
+
+test("LAN Host is off by default and its status is exposed read-only", async () => {
+  const server = await createCrocFlowServer({ useViteDev: false, port: 0, host: "127.0.0.1" });
+  const { port } = await server.listen(0, "127.0.0.1");
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const status = (await (await fetch(`${baseUrl}/api/lan-host`)).json()) as {
+      running: boolean;
+      joinUrl: string | null;
+      port: number | null;
+      addresses: string[];
+    };
+    assert.equal(status.running, false);
+    assert.equal(status.joinUrl, null);
+    assert.equal(status.port, null);
+    assert.deepEqual(status.addresses, []);
+
+    const runtime = (await (await fetch(`${baseUrl}/api/runtime-config`)).json()) as {
+      lanHost?: { running: boolean; joinUrl: string | null };
+    };
+    assert.equal(runtime.lanHost?.running, false);
+    assert.equal(runtime.lanHost?.joinUrl, null);
+
+    // No HTTP control surface: only the server process/desktop shell may start or stop the host.
+    assert.equal((await fetch(`${baseUrl}/api/lan-host/start`, { method: "POST" })).status, 404);
+    assert.equal((await fetch(`${baseUrl}/api/lan-host/stop`, { method: "POST" })).status, 404);
+  } finally {
+    await server.close();
+  }
+});
+
 test("a custom relay probe targets its allowlisted host and port and rejects anything else", async () => {
   // A stand-in Croc Relay listening on a non-default TCP port.
   const relay = net.createServer((socket) => socket.destroy());

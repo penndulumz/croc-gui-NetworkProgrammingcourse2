@@ -14,6 +14,13 @@ import {
   isValidRoomId,
   LocalDualRelayNode,
 } from "./server/local-dual-relay.ts";
+import {
+  emptyLanHostStatus,
+  LanHostController,
+  resolveLanHostOptions,
+  type LanHostServerOptions,
+  type LanHostUpgradeHandler,
+} from "./server/lan-host.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,11 +31,57 @@ export const NATIVE_SHELL_ORIGINS: ReadonlySet<string> = new Set([
   "capacitor://localhost",
 ]);
 
+/** Loopback page origins: the Electron/desktop window and local dev servers. */
+const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["127.0.0.1", "::1", "[::1]", "localhost"]);
+
+export interface WebSocketOriginCheck {
+  originHeader?: string | string[];
+  hostHeader?: string | string[];
+  /** Additional origins this server answers on (LAN Host addresses). */
+  extraOrigins?: Iterable<string>;
+}
+
+/**
+ * WebSocket upgrades bypass CORS, so without an explicit Origin check any page a
+ * LAN user visits could use the host's relay endpoints as a proxy. Upgrades are
+ * allowed when they carry no Origin (CLI clients, `ws` tests, future `croc`),
+ * come from the same origin, from a native shell, from a loopback page, or from
+ * one of the host's own LAN origins. Everything else is rejected.
+ */
+export function isAllowedWebSocketOrigin(check: WebSocketOriginCheck): boolean {
+  const rawOrigin = Array.isArray(check.originHeader) ? check.originHeader[0] : check.originHeader;
+  const origin = (rawOrigin ?? "").trim();
+  if (!origin) return true;
+  if (NATIVE_SHELL_ORIGINS.has(origin)) return true;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+
+  const rawHost = Array.isArray(check.hostHeader) ? check.hostHeader[0] : check.hostHeader;
+  const requestHost = (rawHost ?? "").trim().toLowerCase();
+  if (requestHost && parsed.host.toLowerCase() === requestHost) return true;
+
+  if (LOOPBACK_HOSTNAMES.has(parsed.hostname.toLowerCase())) return true;
+
+  const normalized = origin.toLowerCase();
+  for (const allowed of check.extraOrigins ?? []) {
+    if (allowed.toLowerCase() === normalized) return true;
+  }
+  return false;
+}
+
 export interface CrocFlowServerOptions {
   port?: number;
   host?: string;
   useViteDev?: boolean;
   bridgeConfig?: BridgeConfig;
+  /** LAN Host: a second HTTPS listener that serves the same app on the LAN. */
+  lanHost?: LanHostServerOptions;
 }
 
 function measureTcpRtt(host: string, port: number, timeoutMs = 2500): Promise<{ ok: boolean; rttMs: number | null; error?: string }> {
@@ -63,6 +116,8 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
     console.error(`[bridge] relay configuration error: ${bridgeConfig.configError}`);
   }
   const dualRelayNode = new LocalDualRelayNode();
+  const lanHostOptions = resolveLanHostOptions(options.lanHost);
+  let lanHostController: LanHostController | null = null;
   const app = express();
 
   app.disable("x-powered-by");
@@ -101,6 +156,7 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
       relayAddresses: bridgeConfig.relayHosts.map((host) => `${host}:${controlPort}`),
       relayPassword: bridgeConfig.relayPassword,
       configError: bridgeConfig.configError ?? null,
+      lanHost: lanHostController?.statusSnapshot() ?? emptyLanHostStatus(),
     };
   };
 
@@ -113,6 +169,14 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
   app.get("/api/runtime-config", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.json(buildRuntimeConfig());
+  });
+
+  // Read-only LAN Host status: joined peers need to see the join address and
+  // whether the host is running. There is deliberately no HTTP start/stop route,
+  // so a joined client can never control the host.
+  app.get("/api/lan-host", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(lanHostController?.statusSnapshot() ?? emptyLanHostStatus());
   });
 
   app.get("/config.js", (_req, res) => {
@@ -190,7 +254,19 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
   const wssBridge = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
   const wssDual = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
 
-  httpServer.on("upgrade", (req, socket, head) => {
+  const handleUpgrade: LanHostUpgradeHandler = (req, socket, head) => {
+    if (
+      !isAllowedWebSocketOrigin({
+        originHeader: req.headers.origin,
+        hostHeader: req.headers.host,
+        extraOrigins: lanHostController?.allowedOrigins() ?? [],
+      })
+    ) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\n\r\nOrigin not allowed");
+      socket.destroy();
+      return;
+    }
+
     let parsed: URL;
     try {
       parsed = new URL(req.url || "/", "http://localhost");
@@ -298,6 +374,15 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
     }
 
     socket.destroy();
+  };
+
+  httpServer.on("upgrade", handleUpgrade);
+
+  lanHostController = new LanHostController({
+    app,
+    onUpgrade: handleUpgrade,
+    options: lanHostOptions,
+    log: (message) => console.log(message),
   });
 
   const useViteDev = options.useViteDev ?? process.env.NODE_ENV !== "production";
@@ -336,15 +421,23 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
     app,
     httpServer,
     dualRelayNode,
+    lanHostController,
+    lanHostStatus: () => lanHostController?.statusSnapshot() ?? emptyLanHostStatus(),
+    startLanHost: () => lanHostController!.start(),
+    stopLanHost: () => lanHostController!.stop(),
     async listen(port = options.port ?? Number(process.env.PORT || 3000), host = options.host ?? "0.0.0.0") {
       await new Promise<void>((resolve) => {
         httpServer.listen(port, host, () => resolve());
       });
       const address = httpServer.address();
       const boundPort = typeof address === "object" && address ? address.port : port;
-      return { port: boundPort, host };
+      if (lanHostOptions.enabled) {
+        await lanHostController!.start();
+      }
+      return { port: boundPort, host, lanHost: lanHostController!.statusSnapshot() };
     },
     async close() {
+      await lanHostController?.stop();
       wssBridge.close();
       wssDual.close();
       if (viteServer) await viteServer.close();
@@ -360,8 +453,11 @@ if (isEntrypoint) {
   const port = Number(process.env.PORT || 3000);
   createCrocFlowServer({ port, host: "0.0.0.0" })
     .then((server) => server.listen(port, "0.0.0.0"))
-    .then(({ port: boundPort }) => {
+    .then(({ port: boundPort, lanHost }) => {
       console.log(`CrocFlow unified server running at http://0.0.0.0:${boundPort}`);
+      if (lanHost.running && lanHost.joinUrl) {
+        console.log(`CrocFlow LAN Host running at ${lanHost.joinUrl}`);
+      }
     })
     .catch((err) => {
       console.error("Failed to start CrocFlow server:", err);
