@@ -56,7 +56,10 @@ export function relayAddress(settings: TransferSettings, relayIndex: number) {
 export const STANDARD_RELAY_INDEX = 0;
 
 export interface StandardRelayTarget {
+  /** Index within the session's `relayAddresses` list. */
   relayIndex: number;
+  /** Index the Bridge Server must resolve (`/ws?relay=<idx>`); native TCP ignores it. */
+  bridgeRelayIndex: number;
   address: string;
   port: string;
 }
@@ -68,9 +71,19 @@ export function standardRelayTarget(
   const address = relayAddress(settings, STANDARD_RELAY_INDEX);
   return {
     relayIndex: STANDARD_RELAY_INDEX,
+    bridgeRelayIndex: bridgeRelayIndexFor(settings, STANDARD_RELAY_INDEX),
     address,
     port: controlPort(address),
   };
+}
+
+/**
+ * Maps a session relay index to the Bridge Server allowlist index. Sessions that
+ * carry an explicit Custom Relay have a single-entry list whose server index was
+ * resolved by `resolveRelaySelection`; everything else dials the same index.
+ */
+export function bridgeRelayIndexFor(settings: TransferSettings, relayIndex: number): number {
+  return settings.relayIndexes?.[relayIndex] ?? relayIndex;
 }
 
 export class RelayConnectionError extends Error {
@@ -98,7 +111,7 @@ export async function connectRelay(
   try {
     socket = await CrocSocket.connect(
       settings.bridgeURL,
-      relayIndex,
+      bridgeRelayIndexFor(settings, relayIndex),
       port,
       signal,
       relayAddress(settings, relayIndex),
@@ -163,7 +176,7 @@ export async function measureRelayLatency(
     const address = relayAddress(settings, relayIndex);
     socket = await CrocSocket.connect(
       settings.bridgeURL,
-      relayIndex,
+      bridgeRelayIndexFor(settings, relayIndex),
       controlPort(address),
       controller.signal,
       address,

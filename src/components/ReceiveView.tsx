@@ -52,6 +52,7 @@ import {
 } from "../lib/metrics";
 import { downloadZipArchive, saveEntriesToDirectory, type ZipEntry } from "../lib/zip";
 import {
+  customRelayNotAllowedMessage,
   isLocalLabProfile,
   loadRelayLatencies,
   resolveRelaySelection,
@@ -372,6 +373,23 @@ export function ReceiveView({
   const isLocalProfile = isLocalLabProfile(relayProfile);
   const supportsNativeQrScan = hasNativeDirectTcp();
 
+  // Relay Hint from the share link/QR: map it to the Bridge Server allowlist up front so
+  // an unallowlisted custom relay is reported before any connection attempt.
+  const relaySelection = useMemo(
+    () =>
+      resolveRelaySelection({
+        relayHint,
+        relayAddresses: bridgeConfig?.relayAddresses ?? [],
+        relayPassword: bridgeConfig?.relayPassword ?? "",
+        directTcp: hasNativeDirectTcp(),
+      }),
+    [relayHint, bridgeConfig],
+  );
+  const relayNotAllowedMessage =
+    relaySelection.relayHintApplied && !relaySelection.relayHintAllowed
+      ? customRelayNotAllowedMessage(locale, relaySelection.relayAddresses[0] ?? "")
+      : null;
+
   const stopQrScanner = useCallback(async () => {
     const listener = qrScannerListenerRef.current;
     const scanner = qrScannerRef.current;
@@ -530,18 +548,14 @@ export function ReceiveView({
       setErrorText(t.receive.invalidCodeError);
       return;
     }
+    if (relayNotAllowedMessage) {
+      setErrorText(relayNotAllowedMessage);
+      return;
+    }
 
     const controller = new AbortController();
     abortRef.current = controller;
     setBusy(true);
-
-    // A Relay Hint from the share link/QR overrides the public pool for this session;
-    // without one the Bridge Server's public relays stay untouched.
-    const relaySelection = resolveRelaySelection({
-      relayHint,
-      relayAddresses: bridgeConfig?.relayAddresses ?? [],
-      relayPassword: bridgeConfig?.relayPassword ?? "",
-    });
 
     if (mode === "standard") {
       if (relaySelection.relayAddresses.length === 0) {
@@ -560,6 +574,7 @@ export function ReceiveView({
             relayAddresses: relaySelection.relayAddresses,
             relayPassword: relaySelection.relayPassword,
             storeAPI: "",
+            relayIndexes: relaySelection.relayIndexes,
           },
           signal: controller.signal,
           callbacks: {
@@ -635,6 +650,7 @@ export function ReceiveView({
             ? {
                 relayAddresses: relaySelection.relayAddresses,
                 relayPassword: relaySelection.relayPassword,
+                relayIndexes: relaySelection.relayIndexes,
               }
             : bridgeConfig,
         latencies: loadRelayLatencies(),
@@ -868,6 +884,14 @@ export function ReceiveView({
               <span>
                 {t.receive.relayHintLabel}: {relayHint.host}:{relayHint.port}
               </span>
+            </p>
+          )}
+          {relayNotAllowedMessage && (
+            <p
+              role="alert"
+              className="mt-2 rounded-xl border border-[var(--cf-warning)]/35 bg-[var(--cf-warning-soft)] px-3 py-2 text-xs font-medium leading-relaxed text-[var(--cf-warning)]"
+            >
+              {relayNotAllowedMessage}
             </p>
           )}
 

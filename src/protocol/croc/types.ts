@@ -104,6 +104,12 @@ export interface TransferSettings {
   relayAddresses: string[];
   relayPassword: string;
   storeAPI: string;
+  /**
+   * Optional Bridge Server allowlist index for each `relayAddresses` entry.
+   * A session that targets an explicitly selected Custom Relay collapses its
+   * list to that relay, so the bridge index must be looked up separately.
+   */
+  relayIndexes?: number[];
 }
 
 export interface FileProgress {

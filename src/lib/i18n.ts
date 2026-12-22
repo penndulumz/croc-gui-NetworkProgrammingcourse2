@@ -157,6 +157,7 @@ export interface Translations {
     fastestRelayOption: string;
     relaySelectLabel: string;
     relaySelectAuto: string;
+    relaySelectCustomGroup: string;
     chunk16k: string;
     chunk64k: string;
     chunk256k: string;
@@ -267,6 +268,18 @@ export interface Translations {
     customNameLabel: string;
     customHostLabel: string;
     customPortLabel: string;
+    customPasswordLabel: string;
+    customTitle: string;
+    customDesc: string;
+    customEmpty: string;
+    customEditBtn: string;
+    customDeleteBtn: string;
+    customProbeBtn: string;
+    customCancelBtn: string;
+    customInvalidHost: string;
+    customInvalidPort: string;
+    customNotAllowedBadge: string;
+    customTag: string;
     saveRelayBtn: string;
     bridgeOriginTitle: string;
     bridgeOriginDesc: string;
@@ -298,6 +311,12 @@ export interface Translations {
     publicNodePrefix: string;
     selfHostedTitle: string;
     selfHostedDesc: string;
+    selfHostGuideTitle: string;
+    selfHostGuideDesc: string;
+    selfHostCommandLabel: string;
+    selfHostServerLabel: string;
+    selfHostCopyBtn: string;
+    selfHostCopied: string;
   };
   history: {
     title: string;
@@ -629,6 +648,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       fastestRelayOption: "Ưu tiên Relay có Ping thấp nhất",
       relaySelectLabel: "Relay cho phiên này",
       relaySelectAuto: "Tự động (nhóm Relay công cộng)",
+      relaySelectCustomGroup: "Relay tự dựng",
       chunk16k: "16 KB (Dễ soi lưới)",
       chunk64k: "64 KB (Cân bằng)",
       chunk256k: "256 KB (Tệp lớn)",
@@ -739,6 +759,18 @@ export const DICTIONARY: Record<Locale, Translations> = {
       customNameLabel: "Tên hiển thị",
       customHostLabel: "Địa chỉ Host / IP",
       customPortLabel: "Cổng TCP",
+      customPasswordLabel: "Mật khẩu Relay",
+      customTitle: "Relay tự dựng của bạn",
+      customDesc: "Thêm Croc Relay do bạn tự chạy (máy tính trong LAN hoặc VPS) để chọn riêng cho từng phiên truyền. Relay đã lưu sẽ xuất hiện trong danh sách chọn Relay khi gửi/nhận.",
+      customEmpty: "Chưa có Relay tự dựng nào. Thêm một Relay bên dưới để bắt đầu.",
+      customEditBtn: "Sửa",
+      customDeleteBtn: "Xóa",
+      customProbeBtn: "Đo Ping",
+      customCancelBtn: "Hủy",
+      customInvalidHost: "Host không hợp lệ. Chỉ nhập tên miền hoặc IP, không kèm http:// hay đường dẫn.",
+      customInvalidPort: "Cổng không hợp lệ. Nhập số từ 1 đến 65535.",
+      customNotAllowedBadge: "Chưa được máy chủ cho phép",
+      customTag: "Tự dựng",
       saveRelayBtn: "Lưu Relay",
       bridgeOriginTitle: "Địa chỉ Bridge Server",
       bridgeOriginDesc: "Bản Android dùng TCP trực tiếp với Relay công cộng. Nếu chạy web/LAN tới Bridge riêng, nhập địa chỉ máy tính đang chạy CrocFlow server, ví dụ http://192.168.1.10:3000.",
@@ -770,6 +802,12 @@ export const DICTIONARY: Record<Locale, Translations> = {
       publicNodePrefix: "Croc Public Relay #",
       selfHostedTitle: "Dùng Relay tự dựng (Cấu hình trên Bridge Server)",
       selfHostedDesc: "Để chặn tấn công SSRF, Bridge Server chỉ nối TCP tới các host và cổng được cấp phép ở phía máy chủ. Muốn thêm relay riêng trong phòng lab, hãy đặt biến môi trường khi khởi động CrocFlow server:",
+      selfHostGuideTitle: "Hướng dẫn tự dựng Croc Relay",
+      selfHostGuideDesc: "Chạy relay chính thức của Croc trên máy tính hoặc VPS của bạn, rồi khai báo host đó cho Bridge Server. Hai máy gửi/nhận chỉ cần chọn cùng một Relay tự dựng.",
+      selfHostCommandLabel: "1. Chạy relay (cổng 9009–9013, mật khẩu tùy chọn)",
+      selfHostServerLabel: "2. Cho Bridge Server phép host này",
+      selfHostCopyBtn: "Sao chép",
+      selfHostCopied: "Đã sao chép",
     },
     history: {
       title: "Lịch sử & Nhóm làm việc",
@@ -1099,6 +1137,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       fastestRelayOption: "Prefer lowest-latency Relay",
       relaySelectLabel: "Relay for this session",
       relaySelectAuto: "Automatic (public relay pool)",
+      relaySelectCustomGroup: "Custom relays",
       chunk16k: "16 KB (Granular grid)",
       chunk64k: "64 KB (Balanced)",
       chunk256k: "256 KB (Large files)",
@@ -1209,6 +1248,18 @@ export const DICTIONARY: Record<Locale, Translations> = {
       customNameLabel: "Display Name",
       customHostLabel: "Host / IP Address",
       customPortLabel: "TCP Port",
+      customPasswordLabel: "Relay Password",
+      customTitle: "Your custom relays",
+      customDesc: "Add a Croc Relay you run yourself (a LAN computer or a VPS) and pick it per transfer session. Saved relays appear in the relay picker when sending or receiving.",
+      customEmpty: "No custom relays yet. Add one below to get started.",
+      customEditBtn: "Edit",
+      customDeleteBtn: "Delete",
+      customProbeBtn: "Probe",
+      customCancelBtn: "Cancel",
+      customInvalidHost: "Invalid host. Enter a domain or IP only, without http:// or a path.",
+      customInvalidPort: "Invalid port. Enter a number between 1 and 65535.",
+      customNotAllowedBadge: "Not allowed by server",
+      customTag: "Custom",
       saveRelayBtn: "Save Relay",
       bridgeOriginTitle: "Bridge Server Address",
       bridgeOriginDesc: "Android connects directly over TCP to public relays. If pointing a web client at a separate Bridge Server on your LAN, enter its origin such as http://192.168.1.10:3000.",
@@ -1240,6 +1291,12 @@ export const DICTIONARY: Record<Locale, Translations> = {
       publicNodePrefix: "Croc Public Relay #",
       selfHostedTitle: "Self-Hosted Relays (Bridge Server Allowlist)",
       selfHostedDesc: "To prevent SSRF, the Bridge Server only opens TCP sockets to allowlisted hosts and ports configured on the server. To add your own relay in a lab, set these environment variables when starting the CrocFlow server:",
+      selfHostGuideTitle: "Self-host a Croc Relay",
+      selfHostGuideDesc: "Run the official Croc relay on your laptop or VPS, then allow that host on the Bridge Server. Both peers just select the same custom relay.",
+      selfHostCommandLabel: "1. Run the relay (ports 9009–9013, optional password)",
+      selfHostServerLabel: "2. Allow this host on the Bridge Server",
+      selfHostCopyBtn: "Copy",
+      selfHostCopied: "Copied",
     },
     history: {
       title: "History & Groups",

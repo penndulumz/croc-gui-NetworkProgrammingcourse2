@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
 import { createCrocFlowServer } from "../server.ts";
 import { LocalDualRelayNode } from "./local-dual-relay.ts";
+import type { BridgeConfig } from "./bridge-allowlist.ts";
 
 test("Unified server serves /healthz, /config.js, /api/relays/status, and rejects disallowed /ws targets", async () => {
   const server = await createCrocFlowServer({ useViteDev: false, port: 0, host: "127.0.0.1" });
@@ -193,5 +195,54 @@ test("Bridge Server exposes /api/runtime-config and narrow CORS for native-shell
     await configJs.arrayBuffer();
   } finally {
     await server.close();
+  }
+});
+
+test("a custom relay probe targets its allowlisted host and port and rejects anything else", async () => {
+  // A stand-in Croc Relay listening on a non-default TCP port.
+  const relay = net.createServer((socket) => socket.destroy());
+  await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", () => resolve()));
+  const relayPort = (relay.address() as net.AddressInfo).port;
+
+  const bridgeConfig: BridgeConfig = {
+    relayHosts: ["127.0.0.1"],
+    allowedPorts: [String(relayPort)],
+    relayPassword: "pass123",
+    privateRelayHosts: ["127.0.0.1"],
+  };
+  const server = await createCrocFlowServer({
+    useViteDev: false,
+    port: 0,
+    host: "127.0.0.1",
+    bridgeConfig,
+  });
+  const { port } = await server.listen(0, "127.0.0.1");
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const probe = await fetch(
+      `${baseUrl}/api/relays/ping?target=public&index=0&port=${relayPort}`,
+    );
+    assert.equal(probe.status, 200);
+    const body = (await probe.json()) as {
+      ok: boolean;
+      host: string;
+      port: number;
+      rttMs: number | null;
+    };
+    assert.equal(body.ok, true);
+    assert.equal(body.host, "127.0.0.1");
+    assert.equal(body.port, relayPort);
+    assert.equal(typeof body.rttMs, "number");
+
+    const disallowedPort = await fetch(`${baseUrl}/api/relays/ping?target=public&index=0&port=22`);
+    assert.equal(disallowedPort.status, 403);
+    const outOfRange = await fetch(
+      `${baseUrl}/api/relays/ping?target=public&index=9&port=${relayPort}`,
+    );
+    assert.equal(outOfRange.status, 403);
+  } finally {
+    await server.close();
+    await new Promise<void>((resolve) => relay.close(() => resolve()));
   }
 });

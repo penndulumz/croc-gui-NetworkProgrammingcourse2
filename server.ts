@@ -159,7 +159,13 @@ export async function createCrocFlowServer(options: CrocFlowServerOptions = {}) 
     if (target === "public") {
       const indexParam = String(req.query.index ?? "");
       const defaultPort = bridgeConfig.allowedPorts[0] || "9009";
-      const resolved = resolveAllowedTarget(bridgeConfig, indexParam, defaultPort);
+      // A Custom Relay can live on any allowlisted port, so clients pass the port
+      // explicitly; it is still validated against CROC_ALLOWED_PORTS below.
+      const portParam =
+        typeof req.query.port === "string" && req.query.port.trim()
+          ? req.query.port.trim()
+          : defaultPort;
+      const resolved = resolveAllowedTarget(bridgeConfig, indexParam, portParam);
       if (!resolved.ok) {
         res.status(resolved.statusCode).json({ ok: false, error: resolved.error });
         return;
