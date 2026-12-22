@@ -58,8 +58,8 @@ Bảng thuật ngữ chuẩn hóa cho CrocFlow, hệ thống truyền tệp mã 
 - _Avoid / Tránh_: Broker, hub, mirror, máy chủ proxy
 
 ### Relay Profile (Hồ Sơ Relay)
-- **EN**: The active routing selection (`Public Croc Relays`, `Local Dual-Relay Lab`, or `LAN Host`) governing whether both Standard Mode and Enhanced Mode traverse the Bridge Server to public Croc relays or the embedded local dual-relay lab.
-- **VI**: Cấu hình định tuyến đang chọn (`Public Croc Relays`, `Local Dual-Relay Lab` hoặc `LAN Host`) quyết định cả Chế độ Chuẩn và Chế độ Nâng cao đi qua Bridge Server tới cụm Croc công cộng hay phòng lab 2 relay cục bộ.
+- **EN**: The active routing selection (`Public Croc Relays`, `Local Dual-Relay Lab`, or `LAN Host`) governing whether both Standard Mode and Enhanced Mode traverse the Bridge Server to public Croc relays, the embedded local dual-relay lab, or the LAN Host's embedded relay.
+- **VI**: Cấu hình định tuyến đang chọn (`Public Croc Relays`, `Local Dual-Relay Lab` hoặc `LAN Host`) quyết định cả Chế độ Chuẩn và Chế độ Nâng cao đi qua Bridge Server tới cụm Croc công cộng, phòng lab 2 relay cục bộ hay relay nhúng của LAN Host.
 - _Avoid / Tránh_: Network mode, server preset, transport profile, chế độ mạng
 
 ### Relay Hint (Gợi Ý Relay)

@@ -13,18 +13,20 @@ its codephrase-hashed dual-relay pairing and is out of scope here.
 
 ```bash
 croc --version        # must print croc version 11.6.3
-node --version        # Node 24+
+node --version        # Node 20 LTS or newer (verified on Node 24)
 npm ci
 ```
 
 ## 2. Start a local relay
 
 ```bash
-croc --pass pass123 relay --host 127.0.0.1 --ports 9009,9010,9011,9012,9013
+croc --pass pass123 relay --ports 9009,9010,9011,9012,9013
 ```
 
 `--pass` is a global flag (default `pass123`), `--ports` defaults to
-`9009,9010,9011,9012,9013`. Allow those TCP ports through the host firewall.
+`9009,9010,9011,9012,9013`. Without `--host` the relay listens on all interfaces,
+so a CLI peer on another machine can reach it; add `--host 127.0.0.1` when both
+peers run on the same machine. Allow those TCP ports through the host firewall.
 
 ## 3. Point CrocFlow at the local relay
 
@@ -108,14 +110,14 @@ configured.
 
 ## 8. Capability downgrade
 
-Standard Mode advertises only `bundle-v1` and `per-file-compression-v1`, and uses each
-of them only when the peer's `pake` message lists it. Unknown peer features are
-ignored, so an older or newer v11 CLI falls back to the classic `fileinfo` exchange
-instead of failing or hanging.
+Standard Mode advertises only `small-file-bundles-v1` and
+`per-file-compression-v1`, and uses each of them only when the peer's `pake`
+message lists it. Unknown peer features are ignored, so an older or newer v11 CLI
+falls back to the classic `fileinfo` exchange instead of failing or hanging.
 
-Pass criteria: a transfer still completes when the peer advertises no features (for
-example `croc --classic` or a peer that sends `f: []`), and no error is reported for
-features CrocFlow does not implement.
+Pass criteria: a transfer still completes when the peer advertises no features
+(for example a peer that sends `f: []`), and no error is reported for features
+CrocFlow does not implement.
 
 ## 9. LAN Host embedded relay (offline)
 

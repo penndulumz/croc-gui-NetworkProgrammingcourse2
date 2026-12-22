@@ -11,7 +11,7 @@ CrocFlow is a cross-platform, end-to-end encrypted file, folder, and text transf
 - **Dual-Relay Windowed Pipelining & Symmetric Failover**: `DualRelayScheduler` stripes even chunks (`0, 2, 4…`) across Relay Alpha and odd chunks (`1, 3, 5…`) across Relay Beta with bounded pipelining (`MAX_IN_FLIGHT_PER_LANE = 4`, `chunkDelayMs = 0`), capability negotiation (`dualRelayAccepted`), idempotent receiver-first PAKE retries, and symmetric `triggerAlphaFailover()` / `triggerBetaFailover()` rerouting on disconnect, `lane-down`, or stall detection.
 - **SHA-256 IndexedDB Delta Resume**: `buildFolderManifest` hashes chunks (`64 KiB` default; `16 KB` / `64 KB` / `256 KB` selectable) and complete files with SHA-256, persisting verified chunks in IndexedDB (`crocflow-resume-db`) so `computeResumePlan` skips previously verified data across reconnects.
 - **SSRF-Hardened WebSocket-to-TCP Bridge**: `server.ts` and `server/bridge-allowlist.ts` proxy browser WebSocket frames (`/ws`) to allowlisted Croc TCP relays by integer index only, blocking private, loopback, CGNAT, link-local, and cloud-metadata addresses while hosting an in-memory `LocalDualRelayNode` on `/ws-dual`.
-- **Single-Codebase Multi-Platform Packaging**: Builds as an installable Vite PWA, an Electron desktop app (`packaging/desktop/`) with an esbuild-bundled embedded bridge server, and a Capacitor Android APK (`native/android/CrocDirectTcpBridge.java`) that opens direct native TCP sockets to public Croc relays.
+- **Single-Codebase Multi-Platform Packaging**: Builds as an installable Vite PWA, an Electron desktop app (`packaging/desktop/`) with an esbuild-bundled embedded bridge server, and a Capacitor Android APK (`native/android/CrocDirectTcpBridge.java`) that opens direct native TCP sockets to public Croc relays and to Custom Relays the user saved on the device.
 
 ## Protocol Modes
 
@@ -46,7 +46,7 @@ CrocFlow is a cross-platform, end-to-end encrypted file, folder, and text transf
 +-------------------+---------------------------------------------------------+
                     | Raw TCP (ports 9009-9017)
                     ^
-                    |  (Android APK bypasses /ws via CrocDirectTcpBridge.java)
+                    |  (Android APK bypasses /ws via CrocDirectTcpBridge.java, except for the LAN Host embedded relay)
                     v
 +-----------------------------------------------------------------------------+
 |            Public Croc Relays (1.getcroc.com .. 4.getcroc.com)              |
@@ -54,8 +54,9 @@ CrocFlow is a cross-platform, end-to-end encrypted file, folder, and text transf
 +-----------------------------------------------------------------------------+
 ```
 
-- **Public Croc Relays**: Web/PWA and Electron Desktop connect through `/ws` on the Bridge Server; the Android APK uses `CrocDirectTcpBridge.java` to open raw TCP connections directly to `1.getcroc.com`–`4.getcroc.com` on ports `9009–9017`. Standard Mode always uses the first configured relay (or the Relay Hint carried by the share link) so both peers — including an unconfigured `croc` CLI peer on `croc.schollz.com:9009` — meet in the same room. In Enhanced Mode, Dual-Relay Transfer pairs deterministic relay indices `(alphaIndex, (alphaIndex + 1) % N)` (collapsing to single-lane Alpha if fewer than two relays are configured).
+- **Public Croc Relays**: Web/PWA and Electron Desktop connect through `/ws` on the Bridge Server; the Android APK uses `CrocDirectTcpBridge.java` to open raw TCP connections directly to `1.getcroc.com`–`4.getcroc.com` on ports `9009–9017`, plus any Custom Relay the user saved on that device. Standard Mode always uses the first configured relay (or the Relay Hint carried by the share link) so both peers — including an unconfigured `croc` CLI peer on `croc.schollz.com:9009` — meet in the same room. In Enhanced Mode, Dual-Relay Transfer pairs deterministic relay indices `(alphaIndex, (alphaIndex + 1) % N)` (collapsing to single-lane Alpha if fewer than two relays are configured).
 - **Local Dual-Relay Lab**: Routes Enhanced Mode over `/ws-dual` into isolated in-memory `alpha` and `beta` rooms in `LocalDualRelayNode` (`server/local-dual-relay.ts`) for deterministic dual-lane and failover execution on offline or restricted networks.
+- **Offline LAN Host**: One desktop instance serves the app over HTTPS on the local network with a generated self-signed certificate, publishes a QR / `https://<ip>:<port>` join address, and runs an embedded Croc-wire relay, so both Standard and Enhanced Mode transfer between nearby devices with no Internet. Android can host the bridge/relay API for Enhanced Mode (the phone is the host, other devices are the peers). See ADR 0006, 0007, and 0008.
 
 ## Security Model
 
@@ -88,7 +89,7 @@ npm start      # Run production server (NODE_ENV=production tsx server.ts)
 | :--- | :--- | :--- |
 | **Web PWA** | `npm run build && npm start` | Vite + `vite-plugin-pwa` Workbox bundle served by `server.ts`. |
 | **Desktop (Electron)** | `packaging/desktop/` (`npm run bundle:server`, `npm start`, `dist:win`, `dist:mac`, `dist:linux`) | Bundles `server.ts` into `server.mjs` via `esbuild` alongside `dist/` and runs an embedded loopback Bridge Server. |
-| **Android APK (Capacitor)** | `capacitor.config.ts`, `scripts/prepare-android-native.mjs`, `native/android/CrocDirectTcpBridge.java` | Run `npm run build`, initialize Capacitor (`npx cap add android`), run `node scripts/prepare-android-native.mjs` to inject `CrocDirectTcpBridge` into `MainActivity.java`, then `npx cap sync android`. |
+| **Android APK (Capacitor)** | `capacitor.config.ts`, `scripts/prepare-android-native.mjs`, `native/android/CrocDirectTcpBridge.java`, `native/android/CrocLanHostServer.java` | Run `npm run build`, initialize Capacitor (`npx cap add android`), run `node scripts/prepare-android-native.mjs` to inject the direct-TCP bridge and the LAN Host server into `MainActivity.java`, then `npx cap sync android`. |
 | **CI/CD** | `.github/workflows/build-releases.yml` | Runs `npm run lint`, tests, `npm run build`, Capacitor debug APK assembly, and Electron builds (Windows, macOS, Linux). |
 
 ## Project Layout & ADRs
@@ -97,6 +98,8 @@ npm start      # Run production server (NODE_ENV=production tsx server.ts)
 ├── server.ts                  # Unified Express + WebSocket server (/ws, /ws-dual, /api/*, /healthz)
 ├── server/
 │   ├── bridge-allowlist.ts    # SSRF guard, host/port allowlists, env config parsing
+│   ├── croc-relay.ts          # Embedded Croc-wire relay used by the LAN Host
+│   ├── lan-host.ts            # HTTPS LAN Host listener, certificate, join address
 │   └── local-dual-relay.ts    # In-memory LocalDualRelayNode for /ws-dual
 ├── src/
 │   ├── protocol/croc/         # Wire-compatible Croc v11 client, Web Worker, SPAKE2, XXH64, DEFLATE
@@ -105,7 +108,7 @@ npm start      # Run production server (NODE_ENV=production tsx server.ts)
 │   ├── hooks/                 # PWA installation state detection
 │   └── lib/                   # i18n (EN/VI), metrics, ZIP builder, HKDF group passphrases, relay manager
 ├── packaging/desktop/         # Electron wrapper & esbuild server bundler
-├── native/android/            # CrocDirectTcpBridge.java for direct mobile TCP sockets
+├── native/android/            # Direct-TCP bridge and plain-JDK LAN Host server for Android
 ├── scripts/                   # Asset icon generator and Capacitor native bridge injector
 ├── public/                    # SVG/PNG app icons and PWA assets
 ├── GLOSSARY.md                # Canonical EN/VI domain vocabulary
