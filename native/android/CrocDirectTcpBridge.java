@@ -10,6 +10,7 @@ import android.widget.Toast;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -37,6 +38,11 @@ import java.util.concurrent.Executors;
 public final class CrocDirectTcpBridge {
     private static final int CONNECT_TIMEOUT_MS = 15_000;
     private static final int MAX_IN_FLIGHT_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_CONFIGURED_RELAYS = 64;
+    /** Keep in sync with src/protocol/croc/relay-allowlist.ts. */
+    private static final int CROC_RELAY_MIN_PORT = 9009;
+    private static final int CROC_RELAY_MAX_PORT = 9017;
+    private static final String RELAY_NOT_ALLOWED_MESSAGE = "Relay host or port is not allowed";
     private static final Set<String> ALLOWED_HOSTS = new HashSet<>(Arrays.asList(
         "1.getcroc.com",
         "2.getcroc.com",
@@ -47,16 +53,45 @@ public final class CrocDirectTcpBridge {
     private final WebView webView;
     private final Map<String, Connection> connections = new ConcurrentHashMap<>();
     private final Map<String, SaveStream> saveStreams = new ConcurrentHashMap<>();
+    /** Custom Relay `host:port` targets the user explicitly configured on this device. */
+    private final Set<String> configuredTargets = ConcurrentHashMap.newKeySet();
 
     public CrocDirectTcpBridge(WebView webView) {
         this.webView = webView;
     }
 
+    /**
+     * Replaces the Custom Relay allowlist with the user's saved configuration.
+     * The public relay hosts stay allowed without configuration; every other
+     * destination must arrive here first, so the WebView can never dial an
+     * arbitrary host or port through the native interface.
+     */
+    @JavascriptInterface
+    public void configureAllowedRelays(String relaysJson) {
+        configuredTargets.clear();
+        if (relaysJson == null || relaysJson.isEmpty()) return;
+        try {
+            JSONArray relays = new JSONArray(relaysJson);
+            int limit = Math.min(relays.length(), MAX_CONFIGURED_RELAYS);
+            for (int index = 0; index < limit; index++) {
+                JSONObject relay = relays.optJSONObject(index);
+                if (relay == null) continue;
+                String host = normalizeHost(relay.optString("host", ""));
+                int port = relay.optInt("port", -1);
+                if (!isCrocRelayPort(port) || !isValidHostSyntax(host)) continue;
+                configuredTargets.add(host + ":" + port);
+            }
+        } catch (JSONException ignored) {
+            // A malformed allowlist leaves only the public relays reachable.
+        }
+    }
+
     @JavascriptInterface
     public void connect(String connectionId, String host, int port) {
         if (connectionId == null || connectionId.isEmpty()) return;
-        if (host == null || !ALLOWED_HOSTS.contains(host.toLowerCase(Locale.ROOT)) || port < 9009 || port > 9017) {
-            emit(connectionId, "error", null, "Relay host or port is not allowed");
+        String target = normalizeHost(host);
+        if (!isAllowedTarget(target, port)) {
+            emit(connectionId, "error", null, RELAY_NOT_ALLOWED_MESSAGE);
             return;
         }
 
@@ -64,6 +99,30 @@ public final class CrocDirectTcpBridge {
         Connection connection = new Connection(connectionId);
         connections.put(connectionId, connection);
         new Thread(() -> open(connection, host, port), "croc-tcp-connect").start();
+    }
+
+    private boolean isAllowedTarget(String host, int port) {
+        if (!isValidHostSyntax(host) || !isCrocRelayPort(port)) return false;
+        if (ALLOWED_HOSTS.contains(host)) return true;
+        return configuredTargets.contains(host + ":" + port);
+    }
+
+    private static boolean isCrocRelayPort(int port) {
+        return port >= CROC_RELAY_MIN_PORT && port <= CROC_RELAY_MAX_PORT;
+    }
+
+    /** Bare hostname or IP address only: no scheme, path, credentials, or whitespace. */
+    private static boolean isValidHostSyntax(String host) {
+        return !host.isEmpty() && host.length() <= 255 && host.matches("[a-z0-9.:\\[\\]-]+");
+    }
+
+    private static String normalizeHost(String host) {
+        if (host == null) return "";
+        String normalized = host.trim().toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("[")) normalized = normalized.substring(1);
+        if (normalized.endsWith("]")) normalized = normalized.substring(0, normalized.length() - 1);
+        if (normalized.endsWith(".")) normalized = normalized.substring(0, normalized.length() - 1);
+        return normalized;
     }
 
     @JavascriptInterface

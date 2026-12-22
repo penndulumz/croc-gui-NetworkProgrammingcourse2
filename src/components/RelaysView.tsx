@@ -46,7 +46,7 @@ import {
 import { formatBytes } from "../lib/format";
 import type { Locale, Translations } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
-import { hasNativeDirectTcp } from "../protocol/croc/native-tcp";
+import { hasNativeDirectTcp, configureNativeRelayAllowlist } from "../protocol/croc/native-tcp";
 
 export interface RelaysViewProps {
   bridgeConfig: BridgePublicConfig | null;
@@ -161,6 +161,8 @@ export function RelaysView({
     (next: CustomRelayConfig[]) => {
       setCustomRelays(next);
       saveCustomRelays(next);
+      // Keep the Android native allowlist in step with the saved Custom Relays.
+      configureNativeRelayAllowlist(next);
       setNodes((prev) => {
         const prevMap = new Map(prev.map((n) => [n.id, n]));
         return buildInitialNodes(bridgeConfig, getTranslations(locale), next).map((fresh) => {

@@ -1,5 +1,6 @@
 import { bridgeHttpURL, bridgeWsURL, deriveBridgeURL } from "./bridge-origin";
 import { hasNativeDirectTcp, probeNativeRelay } from "../protocol/croc/native-tcp";
+import { isValidRelayHostSyntax } from "../protocol/croc/relay-allowlist";
 
 export type RelayProfileMode = "public" | "local-lab" | "local-dual";
 
@@ -305,14 +306,7 @@ function normalizeCustomRelay(entry: unknown): CustomRelayConfig | null {
  * against the Bridge Server allowlist without ambiguity.
  */
 export function isValidCustomRelayHost(host: string): boolean {
-  const trimmed = host.trim();
-  return (
-    trimmed.length > 0 &&
-    trimmed.length <= 255 &&
-    !trimmed.includes("://") &&
-    !/[/?#@\s\\]/.test(trimmed) &&
-    /^[a-zA-Z0-9.:[\]-]+$/.test(trimmed)
-  );
+  return isValidRelayHostSyntax(host);
 }
 
 export function isValidCustomRelayPort(port: string): boolean {
