@@ -20,6 +20,13 @@ export interface RelayNodeEntry {
   error?: string;
 }
 
+/** Explicit relay chosen for one Transfer Session and carried in the share link/QR. */
+export interface RelayHint {
+  host: string;
+  port: string;
+  password: string;
+}
+
 export interface CustomRelayConfig {
   id: string;
   name: string;
@@ -333,6 +340,29 @@ export async function pingRelayNode(node: RelayNodeEntry): Promise<{
     ok: false,
     rttMs: null,
     error: "Relay tùy chỉnh cần thêm vào CROC_RELAY_HOSTS của Bridge Server để đo TCP trực tiếp",
+  };
+}
+
+/**
+ * Resolves the Relay Node set a Transfer Session actually uses.
+ * - No Relay Hint: the Bridge Server's public pool is returned untouched, so
+ *   the codephrase hash still spreads sessions across every public relay.
+ * - Relay Hint present: the session targets only the hinted relay (and its
+ *   password), so both peers rendezvous there without syncing relay lists.
+ */
+export function resolveRelaySelection(params: {
+  relayHint?: RelayHint | null;
+  relayAddresses: string[];
+  relayPassword: string;
+}): { relayAddresses: string[]; relayPassword: string; relayHintApplied: boolean } {
+  const { relayHint, relayAddresses, relayPassword } = params;
+  if (!relayHint || !relayHint.host || !relayHint.port) {
+    return { relayAddresses, relayPassword, relayHintApplied: false };
+  }
+  return {
+    relayAddresses: [`${relayHint.host}:${relayHint.port}`],
+    relayPassword: relayHint.password.trim() ? relayHint.password : relayPassword,
+    relayHintApplied: true,
   };
 }
 

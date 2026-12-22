@@ -7,11 +7,13 @@ import {
   getRelayProfileEndpoints,
   isLocalLabProfile,
   rankRelaysByLatency,
+  resolveRelaySelection,
   resolveStreamPairRtts,
   RELAY_PROFILE_KEY,
   type RelayNodeEntry,
   type StorageLike,
 } from "./relay-manager.ts";
+import { relayIndex } from "../protocol/croc/codephrase.ts";
 
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & { data: Record<string, string> } {
   const data = { ...initial };
@@ -197,6 +199,69 @@ test("findFastestRelay identifies lowest latency relay by address, host, or inde
   assert.equal(findFastestRelay({}, addresses), null);
   assert.equal(findFastestRelay({ "1.getcroc.com": null }, addresses), null);
   assert.equal(findFastestRelay(latenciesAddr, []), null);
+});
+
+test("resolveRelaySelection without a hint keeps the public pool untouched", () => {
+  const relayAddresses = ["1.getcroc.com:9009", "2.getcroc.com:9009", "3.getcroc.com:9009"];
+  const selection = resolveRelaySelection({
+    relayHint: null,
+    relayAddresses,
+    relayPassword: "pass123",
+  });
+  assert.deepEqual(selection.relayAddresses, relayAddresses);
+  assert.equal(selection.relayPassword, "pass123");
+  assert.equal(selection.relayHintApplied, false);
+});
+
+test("resolveRelaySelection with a hint targets only the hinted relay and password", () => {
+  const selection = resolveRelaySelection({
+    relayHint: { host: "relay.campus.edu", port: "9010", password: "lab-secret" },
+    relayAddresses: ["1.getcroc.com:9009", "2.getcroc.com:9009"],
+    relayPassword: "pass123",
+  });
+  assert.deepEqual(selection.relayAddresses, ["relay.campus.edu:9010"]);
+  assert.equal(selection.relayPassword, "lab-secret");
+  assert.equal(selection.relayHintApplied, true);
+});
+
+test("a hinted relay without a password falls back to the local relay password", () => {
+  const selection = resolveRelaySelection({
+    relayHint: { host: "relay.campus.edu", port: "9009", password: "  " },
+    relayAddresses: ["1.getcroc.com:9009"],
+    relayPassword: "pass123",
+  });
+  assert.equal(selection.relayPassword, "pass123");
+});
+
+test("both peers derive the same relay index for the hinted relay", async () => {
+  const codephrase = "4281-apple-orange";
+  const hint = { host: "relay.campus.edu", port: "9010", password: "lab-secret" };
+  const sender = resolveRelaySelection({
+    relayHint: hint,
+    relayAddresses: ["1.getcroc.com:9009", "2.getcroc.com:9009", "3.getcroc.com:9009"],
+    relayPassword: "pass123",
+  });
+  const receiver = resolveRelaySelection({
+    relayHint: hint,
+    relayAddresses: ["4.getcroc.com:9009"],
+    relayPassword: "pass123",
+  });
+
+  assert.deepEqual(sender.relayAddresses, receiver.relayAddresses);
+  assert.equal(
+    await relayIndex(codephrase, sender.relayAddresses.length),
+    await relayIndex(codephrase, receiver.relayAddresses.length),
+  );
+});
+
+test("without a hint the codephrase still selects from the whole public pool", async () => {
+  const codephrase = "4281-apple-orange";
+  const relayAddresses = ["1.getcroc.com:9009", "2.getcroc.com:9009", "3.getcroc.com:9009"];
+  const selection = resolveRelaySelection({ relayHint: null, relayAddresses, relayPassword: "pass123" });
+  assert.equal(
+    await relayIndex(codephrase, selection.relayAddresses.length),
+    await relayIndex(codephrase, relayAddresses.length),
+  );
 });
 
 test("resolveStreamPairRtts returns real measured latencies without fabricated offsets", () => {

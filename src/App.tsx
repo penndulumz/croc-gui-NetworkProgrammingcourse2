@@ -25,8 +25,10 @@ import {
 import {
   loadRelayProfile,
   saveRelayProfile,
+  type RelayHint,
   type RelayProfileMode,
 } from "./lib/relay-manager";
+import { parseShareLink } from "./lib/share-link";
 import {
   applyThemeToDocument,
   persistTheme,
@@ -47,6 +49,7 @@ function readInitialQueryParams(): {
   nav: NavDestinationId;
   code?: string;
   mode?: "standard" | "enhanced";
+  relay?: RelayHint;
 } {
   if (typeof window === "undefined") return { nav: "send" };
   const params = new URLSearchParams(window.location.search);
@@ -54,7 +57,8 @@ function readInitialQueryParams(): {
   const modeParam = params.get("mode");
   const mode = modeParam === "standard" || modeParam === "enhanced" ? modeParam : undefined;
   if (code) {
-    return { nav: "receive", code, mode };
+    const relay = parseShareLink(window.location.href)?.relay ?? undefined;
+    return { nav: "receive", code, mode, relay };
   }
   return { nav: "send" };
 }
@@ -92,6 +96,9 @@ export const App: React.FC = () => {
   );
   const [prefillReceiveMode, setPrefillReceiveMode] = useState<"standard" | "enhanced" | undefined>(
     initialQuery.mode,
+  );
+  const [prefillReceiveRelay, setPrefillReceiveRelay] = useState<RelayHint | undefined>(
+    initialQuery.relay,
   );
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
 
@@ -228,9 +235,11 @@ export const App: React.FC = () => {
                 onChangeRelayProfile={handleChangeRelayProfile}
                 prefillCode={prefillReceiveCode}
                 prefillMode={prefillReceiveMode}
+                prefillRelay={prefillReceiveRelay}
                 onClearPrefill={() => {
                   setPrefillReceiveCode(undefined);
                   setPrefillReceiveMode(undefined);
+                  setPrefillReceiveRelay(undefined);
                 }}
                 onHistoryUpdated={handleRefreshHistory}
               />

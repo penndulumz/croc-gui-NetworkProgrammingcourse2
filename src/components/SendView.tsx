@@ -44,16 +44,20 @@ import {
   type FileProgress,
 } from "../lib/metrics";
 import {
+  extractRelayHost,
   findFastestRelay,
   isLocalLabProfile,
   loadRelayLatencies,
   probePublicRelays,
+  resolveRelaySelection,
+  type RelayHint,
   type RelayProfileMode,
 } from "../lib/relay-manager";
+import { buildShareLink, sanitizeCodephraseInput } from "../lib/share-link";
+import { controlPort } from "../protocol/croc/relay";
 import type { Locale } from "../lib/i18n";
 import { getTranslations } from "../lib/i18n";
 import { ModeSelector } from "./ModeSelector";
-import { sanitizeCodephraseInput } from "./ReceiveView";
 import { RelayProfileBanner } from "./RelayProfileBanner";
 import { StreamInspectorDrawer } from "./StreamInspectorDrawer";
 import { FlowWaveSurface } from "./FlowWaveSurface";
@@ -94,6 +98,7 @@ export function SendView({
   const [codephrase, setCodephrase] = useState<string>(() => generateCode());
   const [dualRelay, setDualRelay] = useState(true);
   const [targetFastestRelay, setTargetFastestRelay] = useState(true);
+  const [selectedRelayAddress, setSelectedRelayAddress] = useState("");
   const [chunkSize, setChunkSize] = useState<number>(64 * 1024);
   const [optimizedRelay, setOptimizedRelay] = useState<{
     index: number;
@@ -145,6 +150,27 @@ export function SendView({
     return findFastestRelay(latencies, relayAddresses);
   }, [bridgeConfig, probedLatenciesVersion]);
 
+  // Explicit Relay Selection for this Transfer Session. The chosen relay travels in the
+  // share link/QR so the receiver joins the same Relay Node; empty means the public pool.
+  const relayHint = useMemo<RelayHint | null>(() => {
+    if (!selectedRelayAddress || !bridgeConfig || isLocalLabProfile(relayProfile)) return null;
+    return {
+      host: extractRelayHost(selectedRelayAddress),
+      port: controlPort(selectedRelayAddress),
+      password: bridgeConfig.relayPassword,
+    };
+  }, [selectedRelayAddress, bridgeConfig, relayProfile]);
+
+  const relaySelection = useMemo(
+    () =>
+      resolveRelaySelection({
+        relayHint,
+        relayAddresses: bridgeConfig?.relayAddresses ?? [],
+        relayPassword: bridgeConfig?.relayPassword ?? "",
+      }),
+    [relayHint, bridgeConfig],
+  );
+
   // Sinh Codephrase tối ưu độ trễ cho Standard Mode và Enhanced Mode khi dùng Hồ Sơ Relay Public Croc Relays:
   // chọn trước Relay Node có RTT thấp nhất rồi tìm Codephrase có hàm băm relayIndex trỏ đúng vào nút đó.
   const autoGenerateCode = useCallback(
@@ -162,6 +188,7 @@ export function SendView({
         return;
       }
       const shouldOptimizePublic =
+        !relayHint &&
         !isLocalLabProfile(relayProfile) &&
         relayAddresses.length > 0 &&
         (targetMode === "standard" || targetFastestRelayRef.current);
@@ -202,7 +229,7 @@ export function SendView({
         setCodephrase(generateCode());
       }
     },
-    [bridgeConfig, mode, relayProfile],
+    [bridgeConfig, mode, relayProfile, relayHint],
   );
 
   useEffect(() => {
@@ -304,7 +331,12 @@ export function SendView({
 
   const shareUrl =
     typeof window !== "undefined"
-      ? `${shareLinkOrigin()}/?code=${encodeURIComponent(codephrase.trim())}&mode=${mode}`
+      ? buildShareLink({
+          origin: shareLinkOrigin(),
+          codephrase,
+          mode,
+          relay: relayHint,
+        })
       : "";
 
   const cliCommand = `croc ${codephrase.trim()}`;
@@ -366,7 +398,7 @@ export function SendView({
           return;
         }
       }
-      if (!bridgeConfig || bridgeConfig.relayAddresses.length === 0) {
+      if (relaySelection.relayAddresses.length === 0) {
         setErrorText(publicRelayUnavailableMessage(locale));
         return;
       }
@@ -388,8 +420,8 @@ export function SendView({
           secret,
           settings: {
             bridgeURL,
-            relayAddresses: bridgeConfig.relayAddresses,
-            relayPassword: bridgeConfig.relayPassword,
+            relayAddresses: relaySelection.relayAddresses,
+            relayPassword: relaySelection.relayPassword,
             storeAPI: "",
           },
           signal: controller.signal,
@@ -451,7 +483,12 @@ export function SendView({
       relayContext = await prepareEnhancedRelayContext({
         codephrase: secret,
         relayProfile,
-        bridgeConfig,
+        bridgeConfig: relaySelection.relayHintApplied
+          ? {
+              relayAddresses: relaySelection.relayAddresses,
+              relayPassword: relaySelection.relayPassword,
+            }
+          : bridgeConfig,
         latencies: loadRelayLatencies(),
         locale,
       });
@@ -875,7 +912,7 @@ export function SendView({
                 >
                   {t.send.secretPhrase}
                 </label>
-                {optimizedRelay && (
+                {optimizedRelay && !relayHint && (
                   <span className="inline-flex items-center gap-1 rounded-md bg-[var(--cf-success-soft)] px-2 py-0.5 font-mono text-xs tabular-nums text-emerald-800 dark:text-emerald-300">
                     <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
                     Relay #{optimizedRelay.index + 1} ({optimizedRelay.host}, {optimizedRelay.rttMs} ms)
@@ -938,6 +975,29 @@ export function SendView({
 
             {/* Right: Peer Selector & QR Modal Trigger */}
             <div className="flex flex-wrap items-center gap-2">
+              {(bridgeConfig?.relayAddresses.length ?? 0) > 0 && (
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="send-relay-select" className="sr-only">
+                    {t.send.relaySelectLabel}
+                  </label>
+                  <select
+                    id="send-relay-select"
+                    aria-label={t.send.relaySelectLabel}
+                    title={t.send.relaySelectLabel}
+                    value={selectedRelayAddress}
+                    disabled={busy || isLocalLabProfile(relayProfile)}
+                    onChange={(e) => setSelectedRelayAddress(e.target.value)}
+                    className="min-h-[44px] max-w-[15rem] rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] pl-3 pr-8 font-mono text-xs font-semibold text-[var(--cf-text)] focus:border-[var(--cf-primary)] focus:outline-none disabled:opacity-50"
+                  >
+                    <option value="">{t.send.relaySelectAuto}</option>
+                    {bridgeConfig?.relayAddresses.map((address) => (
+                      <option key={address} value={address}>
+                        {address}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               {peerPresets.length > 0 && (
                 <div className="flex items-center gap-1.5">
                   <select

@@ -155,6 +155,8 @@ export interface Translations {
     payloadTextTitle: string;
     dualRelayOption: string;
     fastestRelayOption: string;
+    relaySelectLabel: string;
+    relaySelectAuto: string;
     chunk16k: string;
     chunk64k: string;
     chunk256k: string;
@@ -218,6 +220,7 @@ export interface Translations {
     cameraPermissionError: string;
     qrScanError: string;
     dualRelayOption: string;
+    relayHintLabel: string;
     receivingStatus: string;
     cancelledStatus: string;
     invalidCodeError: string;
@@ -624,6 +627,8 @@ export const DICTIONARY: Record<Locale, Translations> = {
       payloadTextTitle: "Văn bản nhanh (tối đa 1 MiB)",
       dualRelayOption: "Chế độ 2 Relay (Alpha Chẵn / Beta Lẻ)",
       fastestRelayOption: "Ưu tiên Relay có Ping thấp nhất",
+      relaySelectLabel: "Relay cho phiên này",
+      relaySelectAuto: "Tự động (nhóm Relay công cộng)",
       chunk16k: "16 KB (Dễ soi lưới)",
       chunk64k: "64 KB (Cân bằng)",
       chunk256k: "256 KB (Tệp lớn)",
@@ -687,6 +692,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       cameraPermissionError: "Cần cấp quyền camera cho CrocFlow để quét mã QR.",
       qrScanError: "Không thể mở camera quét mã QR.",
       dualRelayOption: "Mở song song 2 kênh nhận (Relay Alpha Chẵn & Relay Beta Lẻ)",
+      relayHintLabel: "Relay từ liên kết",
       receivingStatus: "Đang nhận dữ liệu…",
       cancelledStatus: "Đã hủy phiên nhận.",
       invalidCodeError: "Vui lòng nhập Codephrase hợp lệ (tối thiểu 6 ký tự, chỉ gồm chữ cái, số và gạch ngang).",
@@ -1091,6 +1097,8 @@ export const DICTIONARY: Record<Locale, Translations> = {
       payloadTextTitle: "Quick text (up to 1 MiB)",
       dualRelayOption: "Dual-Relay mode (Alpha Even / Beta Odd)",
       fastestRelayOption: "Prefer lowest-latency Relay",
+      relaySelectLabel: "Relay for this session",
+      relaySelectAuto: "Automatic (public relay pool)",
       chunk16k: "16 KB (Granular grid)",
       chunk64k: "64 KB (Balanced)",
       chunk256k: "256 KB (Large files)",
@@ -1154,6 +1162,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
       cameraPermissionError: "Allow CrocFlow to use the camera to scan QR codes.",
       qrScanError: "Could not open the QR scanner camera.",
       dualRelayOption: "Open 2 parallel receive channels (Alpha Even & Beta Odd)",
+      relayHintLabel: "Relay from link",
       receivingStatus: "Receiving data…",
       cancelledStatus: "Receive transfer cancelled.",
       invalidCodeError: "Enter a valid codephrase (at least 6 characters: letters, numbers, and hyphens only).",
